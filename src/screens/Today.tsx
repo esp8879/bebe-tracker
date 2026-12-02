@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, type CSSProperties } from 'react';
 import { useStore } from '../data/store';
 import { useUI } from '../ui';
 import { useNav } from '../App';
@@ -19,34 +19,6 @@ const asOf = (t: number, now: number) => (dayOf(t) === dayOf(now) ? fmtTime(t) :
 
 /** Subtle burn-in pixel drift for always-on Clock mode, stepping every 10 minutes. */
 const DRIFT: [number, number][] = [[0, 0], [4, 2], [6, -2], [2, -4], [-4, -3], [-6, 1], [-3, 4], [1, 3]];
-
-/** One line of text that steps its font size down until it fits its box, so the appointment date never wraps. */
-function FitLine({ children, max, min, style }: { children: string; max: number; min: number; style?: CSSProperties }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [size, setSize] = useState(max);
-  // `tick` forces a fresh measurement even when the size is already at max (new text, or the box changed width).
-  const [tick, setTick] = useState(0);
-  const refit = () => { setSize(max); setTick((t) => t + 1); };
-  useLayoutEffect(refit, [children, max]);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el || size <= min) return;
-    // Measure the text itself (sub-pixel) against the box, with a little slack: scrollWidth rounds, and iOS
-    // would otherwise clip a line that is a fraction of a pixel too wide.
-    const range = document.createRange();
-    range.selectNodeContents(el);
-    if (range.getBoundingClientRect().width > el.getBoundingClientRect().width - 3) setSize((s) => s - 1);
-  }, [size, min, children, tick]);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el || typeof ResizeObserver === 'undefined') return;
-    let w = el.getBoundingClientRect().width;
-    const ro = new ResizeObserver(() => { const nw = el.getBoundingClientRect().width; if (Math.abs(nw - w) > 0.5) { w = nw; refit(); } });
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [max]);
-  return <div ref={ref} className="ellipsis" style={{ ...style, fontSize: size }}>{children}</div>;
-}
 
 export function Today() {
   const { entries, settings, pending, stuck, online, appointments, weights, demo, freshness, syncedAt, confirmedAt, behind, unsent } = useStore();
@@ -114,6 +86,12 @@ export function Today() {
     : `Feed overdue · ${fmtDur(-feed.remainingMs)}`;
   const feedClass = !feed || feed.status === 'ok' ? '' : feed.status === 'due' ? 'amber' : 'red';
 
+  const bottleSub = s.formula_ml > 0 && s.breastmilk_bottle_ml > 0
+    ? `${volValue(s.formula_ml)} f · ${volValue(s.breastmilk_bottle_ml)} bm`
+    : s.formula_ml > 0 ? 'formula'
+    : s.breastmilk_bottle_ml > 0 ? 'breast milk'
+    : `bottle ${volLabel()}`;
+
   return (
     <div className={`screen today${roomy ? ' roomy' : ''}${snug ? ' snug' : ''}${freshness === 'checking' ? ' checking' : ''}`} aria-busy={freshness === 'checking'}>
       <div className="row">
@@ -135,8 +113,7 @@ export function Today() {
       </div>
 
       <div className="col-glance">
-      <div className="card timers hero">
-        <button className="timer" onClick={() => openEditor('feed')}>
+        <button className="timer hero" onClick={() => openEditor('feed')}>
           <span className="ico t-feed"><Icon name="feed" /></span>
           <span className="grow">
             <span className={feedClass}>{feedLine}</span>
@@ -144,26 +121,22 @@ export function Today() {
           </span>
           {feed?.status === 'ok' && <span className="due">{fmtTime(feed.dueAt)}</span>}
         </button>
-      </div>
 
-      {sleepOn && (
-        <div className="card timers hero">
-          <button className="timer" onClick={() => openEditor('sleep', asleep ? { entry: asleep } : undefined)}>
-            <span className="ico t-sleep"><Icon name="sleep" /></span>
+        {sleepOn && (
+          <button className={`timer hero${asleep ? ' asleep' : woke ? ' awake' : ''}`} onClick={() => openEditor('sleep', asleep ? { entry: asleep } : undefined)}>
+            <span className="ico t-sleep"><Icon name="sleep" filled={!!asleep} /></span>
             <span className="grow">
               {asleep ? <span className={stale ? 'amber' : ''}>{stale ? `Still asleep? ${ago(now - asleep.at)}` : `Asleep ${fmtDur(now - asleep.at)}`}</span>
                 : woke ? <span>Awake {fmtDur(now - woke)}</span>
                 : <span className="muted">No sleep logged yet</span>}
-              <span className="sub">{asleep ? (stale ? 'Tap to fix the times' : `since ${fmtTime(asleep.at)} · ${asleep.night ? 'night' : 'nap'}${placeTrail(asleep) ? ` · ${placeTrail(asleep)}` : ''}`)
-                : woke ? `woke ${fmtTime(woke)} · ${naps} ${naps === 1 ? 'nap' : 'naps'} today`
+              <span className="sub">{asleep ? (stale ? 'Tap to fix the times' : `Since ${fmtTime(asleep.at)} · ${asleep.night ? 'night' : 'nap'}${placeTrail(asleep) ? ` · ${placeTrail(asleep)}` : ''}`)
+                : woke ? `Woke ${fmtTime(woke)} · ${naps} ${naps === 1 ? 'nap' : 'naps'} today`
                 : 'Tap Sleep when she falls asleep'}</span>
             </span>
           </button>
-        </div>
-      )}
+        )}
 
-      <div className="card timers hero">
-        <button className="timer" onClick={() => openEditor('pump')}>
+        <button className="timer hero" onClick={() => openEditor('pump')}>
           <span className="ico t-pump"><Icon name="pump" /></span>
           <span className="grow">
             {!pump ? <span className="muted">No pumps logged yet</span>
@@ -173,18 +146,16 @@ export function Today() {
           </span>
           {pump && pump.okAt !== null && !pump.ok && <span className="due">{fmtTime(pump.okAt)}</span>}
         </button>
-      </div>
 
-      {medsOn && compactMeds && (() => {
-        // With sleep on, several med rows fold into one so Today keeps fitting: the next one up leads, the rest follow.
-        const items = lastMode
-          ? [...recent].sort((a, b) => b.lastAt - a.lastAt).map((d) => ({ med: d.med, head: `${medLabel(d.med)} ${ago(now - d.lastAt)} ago`, ok: false, pill: null as number | null, tail: `${medLabel(d.med)} ${fmtTime(d.lastAt)}` }))
-          : [...(rot ? [{ med: rot.med, ok: rot.ok, okAt: rot.okAt, rem: rot.remainingMs }] : []), ...meds.map((m) => ({ med: m.med, ok: m.ok, okAt: m.okAt, rem: m.remainingMs }))]
-            .sort((a, b) => (a.ok ? -1 : a.okAt ?? 0) - (b.ok ? -1 : b.okAt ?? 0))
-            .map((m) => ({ med: m.med, head: m.ok ? `${medLabel(m.med)} OK now` : `${medLabel(m.med)} in ${fmtDur(m.rem)}`, ok: m.ok, pill: !m.ok && m.okAt ? m.okAt : null, tail: `${medLabel(m.med)} ${m.ok ? 'OK now' : m.okAt ? fmtTime(m.okAt) : ''}` }));
-        const [first, ...rest] = items;
-        return (
-          <div className="card timers">
+        {medsOn && compactMeds && (() => {
+          // With sleep on, several med rows fold into one so Today keeps fitting: the next one up leads, the rest follow.
+          const items = lastMode
+            ? [...recent].sort((a, b) => b.lastAt - a.lastAt).map((d) => ({ med: d.med, head: `${medLabel(d.med)} ${ago(now - d.lastAt)} ago`, ok: false, pill: null as number | null, tail: `${medLabel(d.med)} ${fmtTime(d.lastAt)}` }))
+            : [...(rot ? [{ med: rot.med, ok: rot.ok, okAt: rot.okAt, rem: rot.remainingMs }] : []), ...meds.map((m) => ({ med: m.med, ok: m.ok, okAt: m.okAt, rem: m.remainingMs }))]
+              .sort((a, b) => (a.ok ? -1 : a.okAt ?? 0) - (b.ok ? -1 : b.okAt ?? 0))
+              .map((m) => ({ med: m.med, head: m.ok ? `${medLabel(m.med)} OK now` : `${medLabel(m.med)} in ${fmtDur(m.rem)}`, ok: m.ok, pill: !m.ok && m.okAt ? m.okAt : null, tail: `${medLabel(m.med)} ${m.ok ? 'OK now' : m.okAt ? fmtTime(m.okAt) : ''}` }));
+          const [first, ...rest] = items;
+          return (
             <button className="timer" onClick={() => openEditor('mom_med', { preset: { med: first.med } })}>
               <span className="ico t-mom_med"><Icon name="mom_med" /></span>
               <span className="grow">
@@ -193,115 +164,117 @@ export function Today() {
               </span>
               {first.pill && <span className="due">{fmtTime(first.pill)}</span>}
             </button>
-          </div>
-        );
-      })()}
-      {medsOn && !compactMeds && (
-      <div className="card timers">
-        {recent.map((d) => (
-          <button key={d.med} className="timer" onClick={() => openEditor('mom_med', { preset: { med: d.med } })}>
-            <span className="ico t-mom_med"><Icon name="mom_med" /></span>
-            <span className="grow">
-              <span>{medLabel(d.med)} {ago(now - d.lastAt)} ago</span>
-              <span className="sub">{fmtTime(d.lastAt)}{d.dose ? ` · ${d.dose}` : ''}</span>
-            </span>
-          </button>
-        ))}
-        {lastMode && recent.length === 0 && (
-          <button className="timer" onClick={() => openEditor('mom_med')}>
-            <span className="ico t-mom_med"><Icon name="mom_med" /></span>
-            <span className="grow">
-              <span className="muted">No doses in the last 24 hours</span>
-              <span className="sub">Tap to log one</span>
-            </span>
-          </button>
-        )}
-        {rot && (
-          <button className="timer" onClick={() => openEditor('mom_med', { preset: { med: rot.med } })}>
-            <span className="ico t-mom_med"><Icon name="mom_med" /></span>
-            <span className="grow">
-              <span className={rot.ok ? 'green' : ''}>{rot.ok ? `${medLabel(rot.med)} OK now` : `${medLabel(rot.med)} in ${fmtDur(rot.remainingMs)}`}</span>
-              <span className="sub">Tylenol {rot.last.tylenol ? fmtTime(rot.last.tylenol) : '—'} · Ibuprofen {rot.last.motrin ? fmtTime(rot.last.motrin) : '—'}</span>
-            </span>
-            {!rot.ok && rot.okAt && <span className="due">{fmtTime(rot.okAt)}</span>}
-          </button>
-        )}
-        {meds.map((m) => (
-          <button key={m.med} className="timer" onClick={() => openEditor('mom_med', { preset: { med: m.med } })}>
-            <span className="ico t-mom_med"><Icon name="mom_med" /></span>
-            <span className="grow">
-              <span className={m.ok ? 'green' : ''}>{m.ok ? `${medLabel(m.med)} OK now` : `${medLabel(m.med)} in ${fmtDur(m.remainingMs)}`}</span>
-              <span className="sub">{m.lastAt ? `Last dose ${fmtTime(m.lastAt)}` : 'No dose logged yet'}</span>
-            </span>
-            {!m.ok && m.okAt && <span className="due">{fmtTime(m.okAt)}</span>}
-          </button>
-        ))}
-        {!lastMode && !rot && meds.length === 0 && (
-          <button className="timer" onClick={() => setTab('settings')}>
-            <span className="ico t-mom_med"><Icon name="mom_med" /></span>
-            <span className="grow">
-              <span className="muted">Med countdowns off</span>
-              <span className="sub">Enter dose intervals in Settings</span>
-            </span>
-            <span className="accent small">Set up ›</span>
-          </button>
-        )}
-      </div>
-      )}
+          );
+        })()}
+        {medsOn && !compactMeds && (<>
+          {recent.map((d) => (
+            <button key={d.med} className="timer" onClick={() => openEditor('mom_med', { preset: { med: d.med } })}>
+              <span className="ico t-mom_med"><Icon name="mom_med" /></span>
+              <span className="grow">
+                <span>{medLabel(d.med)} {ago(now - d.lastAt)} ago</span>
+                <span className="sub">{fmtTime(d.lastAt)}{d.dose ? ` · ${d.dose}` : ''}</span>
+              </span>
+            </button>
+          ))}
+          {lastMode && recent.length === 0 && (
+            <button className="timer" onClick={() => openEditor('mom_med')}>
+              <span className="ico t-mom_med"><Icon name="mom_med" /></span>
+              <span className="grow">
+                <span className="muted">No doses in the last 24 hours</span>
+                <span className="sub">Tap to log one</span>
+              </span>
+            </button>
+          )}
+          {rot && (
+            <button className="timer" onClick={() => openEditor('mom_med', { preset: { med: rot.med } })}>
+              <span className="ico t-mom_med"><Icon name="mom_med" /></span>
+              <span className="grow">
+                <span className={rot.ok ? 'green' : ''}>{rot.ok ? `${medLabel(rot.med)} OK now` : `${medLabel(rot.med)} in ${fmtDur(rot.remainingMs)}`}</span>
+                <span className="sub">Tylenol {rot.last.tylenol ? fmtTime(rot.last.tylenol) : '—'} · Ibuprofen {rot.last.motrin ? fmtTime(rot.last.motrin) : '—'}</span>
+              </span>
+              {!rot.ok && rot.okAt && <span className="due">{fmtTime(rot.okAt)}</span>}
+            </button>
+          )}
+          {meds.map((m) => (
+            <button key={m.med} className="timer" onClick={() => openEditor('mom_med', { preset: { med: m.med } })}>
+              <span className="ico t-mom_med"><Icon name="mom_med" /></span>
+              <span className="grow">
+                <span className={m.ok ? 'green' : ''}>{m.ok ? `${medLabel(m.med)} OK now` : `${medLabel(m.med)} in ${fmtDur(m.remainingMs)}`}</span>
+                <span className="sub">{m.lastAt ? `Last dose ${fmtTime(m.lastAt)}` : 'No dose logged yet'}</span>
+              </span>
+              {!m.ok && m.okAt && <span className="due">{fmtTime(m.okAt)}</span>}
+            </button>
+          ))}
+          {!lastMode && !rot && meds.length === 0 && (
+            <button className="timer" onClick={() => setTab('settings')}>
+              <span className="ico t-mom_med"><Icon name="mom_med" /></span>
+              <span className="grow">
+                <span className="muted">Med countdowns off</span>
+                <span className="sub">Enter dose intervals in Settings</span>
+              </span>
+              <span className="accent small">Set up ›</span>
+            </button>
+          )}
+        </>)}
       </div>
 
       <div className="col-stats">
-      <div className="card compact sofar">
-        <h3>Today so far</h3>
-        <div className="stats">
-          <div className="stat"><span className="v">{s.bottles}</span><span className="k">bottle feeds</span></div>
-          <div className="stat"><span className="v">{volValue(s.bottle_ml)}</span><span className="k">bottle {volLabel()}</span></div>
-          <div className="stat"><span className="v">{volValue(s.pumped_ml)}</span><span className="k">pumped {volLabel()}</span></div>
-          {sleepOn && (<>
-            <div className="stat"><span className="v">{fmtDur(sleptToday)}</span><span className="k">sleep today</span></div>
-            <div className="stat"><span className="v">{naps}</span><span className="k">{naps === 1 ? 'nap' : 'naps'}</span></div>
-            <div className="stat"><span className="v">{showNights ? nightFeeds(entries, lastCompletedNight(now, settings.night_sleep ?? DEFAULT_NIGHT_SLEEP), now, settings.night_sleep ?? DEFAULT_NIGHT_SLEEP).length : night && night.longestMs ? fmtDur(night.longestMs) : '—'}</span><span className="k">{showNights ? 'night feeds' : nightPick?.tonight ? 'tonight max' : 'last night max'}</span></div>
-          </>)}
-          {settings.diapers_enabled !== false && !sleepOn && (<>
-            <div className="stat"><span className="v">{s.diapers}</span><span className="k">diapers</span></div>
-            <div className="stat"><span className="v">{s.wet}</span><span className="k">wet</span></div>
-            <div className="stat"><span className="v">{s.dirty}</span><span className="k">dirty{stool ? ' · ' : ''}{stool && <span className="swatch" style={{ background: stool.swatch, verticalAlign: 'middle' }} />}</span></div>
-          </>)}
-        </div>
-        <div className="muted small ellipsis">Bottles: {s.bottle_ml > 0
-          ? [s.formula_ml > 0 && `${fmtMl(s.formula_ml, false)} formula`, s.breastmilk_bottle_ml > 0 && `${fmtMl(s.breastmilk_bottle_ml, false)} breast milk`].filter(Boolean).join(' · ')
-          : 'none today'}</div>
-        <div className="muted small ellipsis">Breastfeeding: {s.breast > 0 ? `${s.breast} session${s.breast === 1 ? '' : 's'}${s.breast_min ? `, ${s.breast_min} min` : ''}` : 'none today'}</div>
-        {settings.diapers_enabled !== false && sleepOn && <div className="muted small ellipsis">Diapers: {s.diapers ? <>{s.diapers} · {s.wet} wet · {s.dirty} dirty{stool && <> <span className="swatch" style={{ background: stool.swatch, verticalAlign: 'middle' }} /></>}</> : 'none today'}</div>}
-      </div>
-
-      <div className="duo">
-        {showNights ? <NightsCard onOpen={() => { setSummaryMode('sleep'); setTab('summary'); }} /> : <div className="card compact pressable" onClick={() => (weights.length ? setTab('weight') : openWeightEditor())}>
-          <h3>Weight</h3>
-          {lastW ? (
-            <>
-              <div style={{ fontSize: 22, fontWeight: 700, lineHeight: 1.1 }}>{fmtWeight(lastW.grams)} <span className="muted" style={{ fontSize: 15, fontWeight: 500 }}>{fmtShortDay(lastW.day)}</span></div>
-              <div className="muted small">{lastW !== birthW ? `${fmtPct(pctChange(lastW.grams, birthW.grams))} from birth` : 'birth weight'}</div>
-              {weights.length > 1 && <WeightChart weights={weights} width={150} height={30} compact />}
-            </>
-          ) : (
-            <div className="muted small">Add the birth weight to start ›</div>
+        <div className="today-sec sofar">
+          <h3>Today so far</h3>
+          <div className="stats">
+            <div className="stat"><span className="v">{s.bottles}</span><span className="k">bottles</span></div>
+            <div className="stat"><span className="v">{volValue(s.bottle_ml)} <small>{volLabel()}</small></span><span className="k">{bottleSub}</span></div>
+            <div className="stat"><span className="v">{volValue(s.pumped_ml)} <small>{volLabel()}</small></span><span className="k">pumped</span></div>
+            {sleepOn && (<>
+              <div className="stat"><span className="v">{fmtDur(sleptToday)}</span><span className="k">sleep today</span></div>
+              <div className="stat"><span className="v">{naps}</span><span className="k">{naps === 1 ? 'nap' : 'naps'}</span></div>
+              <div className="stat"><span className="v">{showNights ? nightFeeds(entries, lastCompletedNight(now, settings.night_sleep ?? DEFAULT_NIGHT_SLEEP), now, settings.night_sleep ?? DEFAULT_NIGHT_SLEEP).length : night && night.longestMs ? fmtDur(night.longestMs) : '—'}</span><span className="k">{showNights ? 'night feeds' : nightPick?.tonight ? 'tonight max' : 'last night max'}</span></div>
+            </>)}
+            {settings.diapers_enabled !== false && !sleepOn && (<>
+              <div className="stat"><span className="v">{s.diapers}</span><span className="k">diapers</span></div>
+              <div className="stat"><span className="v">{s.wet}</span><span className="k">wet</span></div>
+              <div className="stat"><span className="v">{s.dirty}</span><span className="k">dirty{stool ? ' · ' : ''}{stool && <span className="swatch" style={{ background: stool.swatch, verticalAlign: 'middle' }} />}</span></div>
+            </>)}
+          </div>
+          {s.breast > 0 && (
+            <div className="muted small ellipsis">Breastfeeding: {s.breast} session{s.breast === 1 ? '' : 's'}{s.breast_min ? `, ${s.breast_min} min` : ''}</div>
           )}
-        </div>}
-        <div className="card compact pressable" onClick={() => setTab('appointments')}>
-          <h3>Next appt</h3>
+          {settings.diapers_enabled !== false && sleepOn && (
+            <div className="muted small ellipsis">Diapers: {s.diapers ? <>{s.diapers} · {s.wet} wet · {s.dirty} dirty{stool && <> <span className="swatch" style={{ background: stool.swatch, verticalAlign: 'middle' }} /></>}</> : 'none today'}</div>
+          )}
+        </div>
+
+        {showNights ? <NightsCard onOpen={() => { setSummaryMode('sleep'); setTab('summary'); }} /> : (
+          <div className="today-sec pressable weight-sec" onClick={() => (weights.length ? setTab('weight') : openWeightEditor())}>
+            <div className="sec-head"><h3>Weight</h3><span className="faint small">{weights.length ? 'Chart ›' : 'Add ›'}</span></div>
+            {lastW ? (
+              <div className="row">
+                <div>
+                  <div className="weight-val">{fmtWeight(lastW.grams)} <span className="muted small" style={{ fontWeight: 500 }}>{fmtShortDay(lastW.day)}</span></div>
+                  <div className="muted small">{lastW !== birthW ? `${fmtPct(pctChange(lastW.grams, birthW.grams))} from birth` : 'birth weight'}</div>
+                </div>
+                {weights.length > 1 && <div style={{ width: 130, flexShrink: 0 }}><WeightChart weights={weights} width={130} height={32} compact /></div>}
+              </div>
+            ) : (
+              <div className="muted small">Add the birth weight to start ›</div>
+            )}
+          </div>
+        )}
+
+        <div className="today-sec pressable appt-sec" onClick={() => setTab('appointments')}>
+          <h3>Next appointment</h3>
           {nextAppt ? (
-            <>
-              <FitLine max={20} min={15} style={{ fontWeight: 700, lineHeight: 1.15 }}>{fmtWhen(nextAppt.at, now)}</FitLine>
-              <div className="ellipsis" style={{ fontSize: 16, fontWeight: 600 }}>{nextAppt.location || nextAppt.title}</div>
-              {nextAppt.location && <div className="small ellipsis" style={{ fontWeight: 600 }}>{nextAppt.title}</div>}
-              {timerRows <= 2 && nextAppt.at - now < 24 * 3_600_000 && <div className="muted small ellipsis">{nextAppt.at > now ? `in ${fmtDur(nextAppt.at - now)}` : `started ${fmtDur(now - nextAppt.at)} ago`}</div>}
-            </>
+            <div className="appt-line">
+              <div className="ellipsis">
+                <b>{fmtWhen(nextAppt.at, now)}</b>
+                <span className="muted"> · {nextAppt.location || nextAppt.title}</span>
+              </div>
+              {nextAppt.location && <span className="muted small" style={{ flexShrink: 0 }}>{nextAppt.title}</span>}
+            </div>
           ) : (
             <div className="muted small">None scheduled ›</div>
           )}
         </div>
-      </div>
       </div>
       {clock && (() => {
         const [hm, ap] = fmtTime(now).split(' ');

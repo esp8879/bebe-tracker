@@ -89,7 +89,7 @@ function Shell() {
         <div className="dock"><div style={{ gridTemplateColumns: `repeat(${dock.length}, 1fr)` }}>
           {dock.map((d) => (
             <button key={d.key} className={d.key === 'sleep' && asleep ? 'asleep' : ''} onClick={d.act}>
-              <span className={`ico t-${d.key}`}><Icon name={d.key as IconName} /></span>{d.label}
+              <span className={`ico t-${d.key}`}><Icon name={d.key as IconName} filled={d.key === 'sleep' && !!asleep} /></span>{d.label}
             </button>
           ))}
         </div></div>

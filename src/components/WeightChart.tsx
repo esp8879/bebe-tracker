@@ -70,12 +70,12 @@ export function WeightChart({ weights, width, height, compact }: Props) {
         ))}
         <path d={path} fill="none" stroke="var(--chart)" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
         {m.pts.map((p, i) => (
-          <circle key={p.w.id} cx={p.x} cy={p.y} r={compact ? (i === m.pts.length - 1 ? 3.5 : 2.5) : 4.5} fill="var(--chart)" stroke="var(--card)" strokeWidth={2} />
+          <circle key={p.w.id} cx={p.x} cy={p.y} r={compact ? (i === m.pts.length - 1 ? 3.5 : 2.5) : 4.5} fill="var(--chart)" stroke="var(--bg)" strokeWidth={2} />
         ))}
         {hp && !compact && (
           <>
             <line x1={hp.x} x2={hp.x} y1={pad.t} y2={height - pad.b} stroke="var(--muted)" strokeWidth={1} strokeOpacity={0.5} />
-            <circle cx={hp.x} cy={hp.y} r={6} fill="var(--chart)" stroke="var(--card)" strokeWidth={2} />
+            <circle cx={hp.x} cy={hp.y} r={6} fill="var(--chart)" stroke="var(--bg)" strokeWidth={2} />
           </>
         )}
         {!compact && !hp && (

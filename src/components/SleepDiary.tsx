@@ -109,11 +109,13 @@ export function NightsCard({ onOpen }: { onOpen: () => void }) {
   const avg = logged.length ? logged.reduce((a, b) => a + b, 0) / logged.length : 0;
   const bed = weekSummary(entries, nightsBack(lastCompletedNight(now, win), 7), now, win).bedtimeMin;
   return (
-    <div className="card compact pressable nights" onClick={onOpen}>
-      <h3>Sleep stats</h3>
-      <div className="kv"><span>Yesterday</span><b>{totals[0] ? fmtDur(totals[0]) : '—'}</b></div>
-      <div className="kv"><span>7-day avg</span><b>{avg ? fmtDur(avg) : '—'}</b></div>
-      <div className="kv"><span>Avg bedtime</span><b>{bed != null ? fmtEveningMinutes(bed) : '—'}</b></div>
+    <div className="today-sec pressable nights" onClick={onOpen}>
+      <div className="sec-head"><h3>Sleep stats</h3><span className="faint small">Diary ›</span></div>
+      <div className="nights-grid">
+        <div><b>{totals[0] ? fmtDur(totals[0]) : '—'}</b><span>yesterday</span></div>
+        <div><b>{avg ? fmtDur(avg) : '—'}</b><span>7-day avg</span></div>
+        <div><b>{bed != null ? fmtEveningMinutes(bed) : '—'}</b><span>avg bedtime</span></div>
+      </div>
     </div>
   );
 }

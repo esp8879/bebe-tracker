@@ -96,7 +96,7 @@ function EntriesView() {
       {days.map(([day, list]) => (
         <div key={day}>
           <div className="day-head"><h2>{fmtDayRelative(day, today)}</h2><span className="muted small">{list.length} entries</span></div>
-          <div className="card list" style={{ gap: 0, padding: '0 8px' }}>
+          <div className="card list">
             {list.map((e) => <EntryRow key={e.id} e={e} />)}
           </div>
         </div>

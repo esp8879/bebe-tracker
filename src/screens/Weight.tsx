@@ -23,10 +23,10 @@ export function Weight() {
         <div className="card muted">Start with the birth weight from the hospital paperwork. Later weigh-ins show their change from it.</div>
       ) : (
         <>
-          <div className="card" style={{ padding: '12px 8px 8px' }}>
+          <div className="card" style={{ padding: '14px 0 4px' }}>
             <WeightChart weights={weights} width={360} height={200} />
           </div>
-          <div className="card list" style={{ gap: 0, padding: '0 8px' }}>
+          <div className="card list">
             {list.map((w, i) => {
               const prev = list[i + 1];
               const isBirth = w.id === birth!.id;

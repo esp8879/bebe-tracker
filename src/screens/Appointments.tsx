@@ -44,13 +44,13 @@ export function Appointments() {
         {upcoming.length === 0 ? (
           <div className="card muted">No upcoming appointments.</div>
         ) : (
-          <div className="card list" style={{ gap: 0, padding: '0 8px' }}>{upcoming.map((a) => <ApptRow key={a.id} a={a} now={now} />)}</div>
+          <div className="card list">{upcoming.map((a) => <ApptRow key={a.id} a={a} now={now} />)}</div>
         )}
       </div>
       {past.length > 0 && (
         <div>
           <div className="day-head"><h2 className="muted">Past</h2><span className="muted small">{past.length}</span></div>
-          <div className="card list" style={{ gap: 0, padding: '0 8px', opacity: .7 }}>{past.map((a) => <ApptRow key={a.id} a={a} now={now} />)}</div>
+          <div className="card list" style={{ opacity: .65 }}>{past.map((a) => <ApptRow key={a.id} a={a} now={now} />)}</div>
         </div>
       )}
     </div>
