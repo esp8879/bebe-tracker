@@ -1,8 +1,8 @@
-import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { useStore } from '../data/store';
 import { useUI } from '../ui';
 import { useNav } from '../App';
-import { useNow } from '../hooks';
+import { useMinuteNow, useNow } from '../hooks';
 import { dayOf, parseNYLocal, ageAt, ageDaysOnDay, fmtTime, fmtDur, fmtWhen, fmtShortDay, fmtLongDate } from '../lib/time';
 import { useDevice, useIdleClock, useMedia, TABLET_LANDSCAPE } from '../device';
 import { isNightAt, nextFeedDue, medTimer, rotationNext, pumpTimer, recentDoses, ROTATION_MEDS } from '../lib/timers';
@@ -16,6 +16,9 @@ import { Icon } from '../components/Icon';
 
 /** "2:04 PM", or "Mon 2:04 PM" when the saved data is from another day. */
 const asOf = (t: number, now: number) => (dayOf(t) === dayOf(now) ? fmtTime(t) : fmtWhen(t, now));
+
+/** Subtle burn-in pixel drift for always-on Clock mode, stepping every 10 minutes. */
+const DRIFT: [number, number][] = [[0, 0], [4, 2], [6, -2], [2, -4], [-4, -3], [-6, 1], [-3, 4], [1, 3]];
 
 /** One line of text that steps its font size down until it fits its box, so the appointment date never wraps. */
 function FitLine({ children, max, min, style }: { children: string; max: number; min: number; style?: CSSProperties }) {
@@ -49,7 +52,21 @@ export function Today() {
   const { entries, settings, pending, stuck, online, appointments, weights, demo, freshness, syncedAt, confirmedAt, behind, unsent } = useStore();
   const { openEditor, openWeightEditor } = useUI();
   const { setTab, setSummaryMode } = useNav();
-  const now = useNow(15_000);
+  // Clock mode (big screens held sideways, per device): after a few idle minutes the clock takes over.
+  const dev = useDevice();
+  const tablet = useMedia(TABLET_LANDSCAPE);
+  const [clock, wake, sleepNow] = useIdleClock(tablet ? dev.clockAfterMin : 0);
+  const baseNow = useNow(15_000);
+  const minuteNow = useMinuteNow(clock);
+  const now = clock ? Math.max(baseNow, minuteNow) : baseNow;
+  // Paper by day, ember (warm white on near-black) during this screen's Dim hours, whether or not Dim itself is on.
+  const ember = isNightAt(now, dev.dim);
+  useEffect(() => {
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (!meta) return;
+    meta.setAttribute('content', clock ? (ember ? '#0a0806' : '#efe9dc') : '#12131a');
+    return () => { meta.setAttribute('content', '#12131a'); };
+  }, [clock, ember]);
   const today = dayOf(now);
   const dob = parseNYLocal(settings.dob);
   const age = ageAt(dob, now);
@@ -97,23 +114,23 @@ export function Today() {
     : `Feed overdue · ${fmtDur(-feed.remainingMs)}`;
   const feedClass = !feed || feed.status === 'ok' ? '' : feed.status === 'due' ? 'amber' : 'red';
 
-  // Clock mode (big screens held sideways, per device): after a few idle minutes the clock takes over.
-  const dev = useDevice();
-  const tablet = useMedia(TABLET_LANDSCAPE);
-  const [clock, wake] = useIdleClock(tablet ? dev.clockAfterMin : 0);
-
   return (
     <div className={`screen today${roomy ? ' roomy' : ''}${snug ? ' snug' : ''}${freshness === 'checking' ? ' checking' : ''}`} aria-busy={freshness === 'checking'}>
       <div className="row">
         <h1 style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>{settings.baby_name} <span className="muted small" style={{ fontWeight: 500 }}>Day {ageDaysOnDay(dob, today)} · {age.days}d {age.hours}h old</span></h1>
-        <div className="stack" style={{ alignItems: 'flex-end', gap: 2 }}>
-          {/* One slot: a status badge takes the clock's place, so the header never grows and nothing below shifts. */}
-          {demo ? <span className="badge demo">Demo</span>
-            : !online ? <span className="badge warn">offline{syncedAt ? ` · as of ${asOf(syncedAt, now)}` : ''}</span>
-            : freshness === 'cached' && syncedAt ? <span className="badge">as of {asOf(syncedAt, now)}</span>
-            : stuck || unsent ? <span className="badge warn">not sent yet…</span>
-            : pending ? <span className="badge">syncing…</span>
-            : <div className="mono muted">{fmtTime(now)}</div>}
+        <div className="today-right">
+          {tablet && dev.clockAfterMin > 0 && (
+            <button type="button" className="clock-btn" onClick={(e) => { e.stopPropagation(); sleepNow(); }} aria-label="Show clock">Clock</button>
+          )}
+          <div className="stack" style={{ alignItems: 'flex-end', gap: 2 }}>
+            {/* One slot: a status badge takes the clock's place, so the header never grows and nothing below shifts. */}
+            {demo ? <span className="badge demo">Demo</span>
+              : !online ? <span className="badge warn">offline{syncedAt ? ` · as of ${asOf(syncedAt, now)}` : ''}</span>
+              : freshness === 'cached' && syncedAt ? <span className="badge">as of {asOf(syncedAt, now)}</span>
+              : stuck || unsent ? <span className="badge warn">not sent yet…</span>
+              : pending ? <span className="badge">syncing…</span>
+              : <div className="mono muted">{fmtTime(now)}</div>}
+          </div>
         </div>
       </div>
 
@@ -288,34 +305,71 @@ export function Today() {
       </div>
       {clock && (() => {
         const [hm, ap] = fmtTime(now).split(' ');
-        const glance: { k: 'feed' | 'sleep' | 'pump' | 'mom_med'; head: string; cls?: string; sub: React.ReactNode }[] = [
+        const [dx, dy] = DRIFT[Math.floor(now / 600_000) % DRIFT.length];
+        const glance: { k: 'feed' | 'sleep' | 'pump' | 'mom_med'; head: string; cls?: string; sub: React.ReactNode; state?: 'asleep' | 'awake'; filled?: boolean }[] = [
           { k: 'feed', head: feedLine, cls: feedClass, sub: !feed ? '' : feed.status === 'ok' ? <><span className="next">Next {fmtTime(feed.dueAt)}</span> · last fed {fmtTime(feed.lastAt)}</> : `Last fed ${fmtTime(feed.lastAt)}` },
         ];
-        if (sleepOn) glance.push(asleep ? { k: 'sleep', head: `Asleep ${fmtDur(now - asleep.at)}`, sub: `since ${fmtTime(asleep.at)}` }
-          : woke ? { k: 'sleep', head: `Awake ${fmtDur(now - woke)}`, sub: `woke ${fmtTime(woke)}` } : { k: 'sleep', head: 'No sleep logged yet', cls: 'muted', sub: '' });
+        if (sleepOn) glance.push(asleep
+          ? stale
+            ? { k: 'sleep', state: 'asleep', filled: true, head: `Still asleep? ${ago(now - asleep.at)}`, cls: 'amber', sub: `Asleep since ${fmtTime(asleep.at)} · tap to fix` }
+            : { k: 'sleep', state: 'asleep', filled: true, head: `Asleep ${fmtDur(now - asleep.at)}`, sub: `Asleep since ${fmtTime(asleep.at)} · ${asleep.night ? 'night' : 'nap'}` }
+          : woke ? { k: 'sleep', state: 'awake', head: `Awake ${fmtDur(now - woke)}`, sub: `Woke ${fmtTime(woke)}` }
+          : { k: 'sleep', head: 'No sleep logged yet', cls: 'muted', sub: '' });
         glance.push(!pump ? { k: 'pump', head: 'No pumps logged yet', cls: 'muted', sub: '' }
-          : pump.okAt === null ? { k: 'pump', head: `Pumped ${ago(now - pump.lastAt)} ago`, sub: `${fmtTime(pump.lastAt)}${s.pumped_ml ? ` · ${fmtMl(s.pumped_ml, false)} today` : ''}` }
-          : { k: 'pump', head: pump.ok ? 'Pump OK now' : `Pump in ${fmtDur(pump.remainingMs)}`, cls: pump.ok ? 'green' : '', sub: `Last pump ${fmtTime(pump.lastAt)}` });
+          : pump.okAt === null ? { k: 'pump', head: `Pumped ${ago(now - pump.lastAt)} ago`, sub: `Last pump ${fmtTime(pump.lastAt)}${s.pumped_ml ? ` · ${fmtMl(s.pumped_ml, false)} today` : ''}` }
+          : pump.ok ? { k: 'pump', head: 'Pump OK now', cls: 'green', sub: `Last pump ${fmtTime(pump.lastAt)}` }
+          : { k: 'pump', head: `Pump in ${fmtDur(pump.remainingMs)}`, sub: <><span className="next">Next {fmtTime(pump.okAt)}</span> · last pump {fmtTime(pump.lastAt)}</> });
         if (medsOn) {
-          const d = lastMode ? [...recent].sort((a, b) => b.lastAt - a.lastAt)[0] : null;
-          const m = !lastMode ? [...(rot ? [{ med: rot.med, ok: rot.ok, okAt: rot.okAt, rem: rot.remainingMs }] : []), ...meds.map((x) => ({ med: x.med, ok: x.ok, okAt: x.okAt, rem: x.remainingMs }))]
-            .sort((a, b) => (a.ok ? -1 : a.okAt ?? 0) - (b.ok ? -1 : b.okAt ?? 0))[0] : null;
-          if (d) glance.push({ k: 'mom_med', head: `${medLabel(d.med)} ${ago(now - d.lastAt)} ago`, sub: fmtTime(d.lastAt) });
-          else if (m) glance.push({ k: 'mom_med', head: m.ok ? `${medLabel(m.med)} OK now` : `${medLabel(m.med)} in ${fmtDur(m.rem)}`, cls: m.ok ? 'green' : '', sub: m.ok || !m.okAt ? '' : fmtTime(m.okAt) });
+          if (lastMode) {
+            const sorted = [...recent].sort((a, b) => b.lastAt - a.lastAt);
+            if (sorted.length) {
+              const [first, ...rest] = sorted;
+              const tail = rest.map((r) => `${medLabel(r.med)} ${fmtTime(r.lastAt)}`).join(' · ');
+              glance.push({
+                k: 'mom_med',
+                head: `${medLabel(first.med)} ${ago(now - first.lastAt)} ago`,
+                sub: `Last dose ${fmtTime(first.lastAt)}${tail ? ` · ${tail}` : ''}`,
+              });
+            }
+          } else {
+            const items = [
+              ...(rot ? [{ med: rot.med, ok: rot.ok, okAt: rot.okAt, rem: rot.remainingMs, lastSub: `Tylenol ${rot.last.tylenol ? fmtTime(rot.last.tylenol) : '—'} · Ibuprofen ${rot.last.motrin ? fmtTime(rot.last.motrin) : '—'}` }] : []),
+              ...meds.map((x) => ({ med: x.med, ok: x.ok, okAt: x.okAt, rem: x.remainingMs, lastSub: x.lastAt ? `Last dose ${fmtTime(x.lastAt)}` : '' })),
+            ].sort((a, b) => (a.ok ? -1 : a.okAt ?? 0) - (b.ok ? -1 : b.okAt ?? 0));
+            if (items.length) {
+              const [first, ...rest] = items;
+              const tail = rest.map((r) => `${medLabel(r.med)} ${r.ok ? 'OK now' : r.okAt ? fmtTime(r.okAt) : ''}`).join(' · ');
+              const sub = !first.ok && first.okAt
+                ? <><span className="next">Next {fmtTime(first.okAt)}</span>{tail ? ` · ${tail}` : first.lastSub ? ` · ${first.lastSub}` : ''}</>
+                : (tail || first.lastSub);
+              glance.push({
+                k: 'mom_med',
+                head: first.ok ? `${medLabel(first.med)} OK now` : `${medLabel(first.med)} in ${fmtDur(first.rem)}`,
+                cls: first.ok ? 'green' : '',
+                sub,
+              });
+            }
+          }
         }
-        // Paper by day, ember (amber on black) during this screen's Dim hours, whether or not Dim itself is on.
-        const ember = isNightAt(now, dev.dim);
         // Next appointment, only when it's today or tomorrow; within two hours it counts down.
         const ap0 = nextAppt && nextAppt.at > now ? nextAppt : null;
         const apDay = ap0 ? dayOf(ap0.at) : '';
         const apSoon = !!ap0 && ap0.at - now <= 2 * 3_600_000;
         const apWhen = !ap0 || apSoon ? '' : apDay === today ? 'Today' : apDay === dayOf(now + 86_400_000) ? 'Tomorrow' : '';
         // Only the title shortens with "…"; the time always shows.
-        const apLine = !ap0 || (!apSoon && !apWhen) ? null : <>
-          {apWhen && <span className="pre">{apWhen} · </span>}<b>{ap0.title}</b>
-          <span className="post">{apSoon ? ` in ${fmtDur(ap0.at - now)} · ${fmtTime(ap0.at)}` : ` ${fmtTime(ap0.at)}`}</span></>;
+        const apLine = !ap0 || (!apSoon && !apWhen) ? null : apSoon
+          ? <><b>{ap0.title}</b><span className="post"> in {fmtDur(ap0.at - now)} · {fmtTime(ap0.at)}</span></>
+          : <><span className="pre">{apWhen} · {fmtTime(ap0.at)} · </span><b>{ap0.title}</b></>;
         return (
-          <div className={`clock-mode ${ember ? 'ember' : 'paper'}`} onClick={(e) => { e.stopPropagation(); e.preventDefault(); wake(); }} role="button" aria-label="Show Today">
+          <div
+            className={`clock-mode ${ember ? 'ember' : 'paper'}`}
+            style={{ '--shift-x': `${dx}px`, '--shift-y': `${dy}px` } as CSSProperties}
+            onClick={(e) => { e.stopPropagation(); e.preventDefault(); wake(); }}
+            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') { e.preventDefault(); wake(); } }}
+            role="button"
+            tabIndex={0}
+            aria-label="Show Today"
+          >
             <div className="clock-left">
               <div className="clock-time">{hm}<small>{ap}</small></div>
               <div className="clock-date">{fmtLongDate(now)}</div>
@@ -323,13 +377,13 @@ export function Today() {
             </div>
             <div className="clock-glance">
               {glance.map((g) => (
-                <div key={g.k} className="clock-item">
-                  <span className={`ico t-${g.k}`}><Icon name={g.k} /></span>
+                <div key={g.k} className={`clock-item${g.state ? ` ${g.state}` : ''}`}>
+                  <span className={`ico t-${g.k}`}><Icon name={g.k} filled={g.filled} /></span>
                   <div><b className={g.cls}>{g.head}</b>{g.sub && <i>{g.sub}</i>}</div>
                 </div>
               ))}
             </div>
-            <div className="clock-name">{settings.baby_name}</div>
+            <div className="clock-name">{settings.baby_name}{!Number.isNaN(dob) ? ` · Day ${ageDaysOnDay(dob, today)}` : ''}</div>
             {(() => {
               // How sure this screen is that it shows the latest: refreshed every minute by the watchdog.
               const last = confirmedAt ?? syncedAt;

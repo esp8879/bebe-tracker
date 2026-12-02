@@ -136,16 +136,21 @@ export function Settings() {
         <Field label="Dim at night">
           <Seg<'off' | 'dim' | 'dimmer'> options={[{ value: 'off', label: 'Off' }, { value: 'dim', label: 'Dim' }, { value: 'dimmer', label: 'Dimmer' }]} value={dev.dim.enabled ? dev.dim.level : 'off'} onChange={(v) => saveDevice({ dim: { ...dev.dim, enabled: v !== 'off', level: v === 'off' ? dev.dim.level : v } })} />
         </Field>
-        {dev.dim.enabled && (
-          <div className="night-times">
-            <TextSetting key={`ds-${dev.dim.start}`} label="From" type="time" value={dev.dim.start} onSave={(v) => v && saveDevice({ dim: { ...dev.dim, start: v } })} />
-            <TextSetting key={`de-${dev.dim.end}`} label="Until" type="time" value={dev.dim.end} onSave={(v) => v && saveDevice({ dim: { ...dev.dim, end: v } })} />
-          </div>
-        )}
         {bigScreen() && (
           <Field label="Clock when idle">
             <Seg<string> options={[{ value: '0', label: 'Off' }, { value: '1', label: '1 min' }, { value: '3', label: '3 min' }, { value: '10', label: '10 min' }]} value={String(dev.clockAfterMin)} onChange={(v) => saveDevice({ clockAfterMin: Number(v) })} />
           </Field>
+        )}
+        {(dev.dim.enabled || (bigScreen() && dev.clockAfterMin > 0)) && (
+          <>
+            <div className="night-times">
+              <TextSetting key={`ds-${dev.dim.start}`} label="From" type="time" value={dev.dim.start} onSave={(v) => v && saveDevice({ dim: { ...dev.dim, start: v } })} />
+              <TextSetting key={`de-${dev.dim.end}`} label="Until" type="time" value={dev.dim.end} onSave={(v) => v && saveDevice({ dim: { ...dev.dim, end: v } })} />
+            </div>
+            {bigScreen() && dev.clockAfterMin > 0 && (
+              <div className="muted small">{dev.dim.enabled ? 'Night hours apply to both dimming and the dark clock.' : 'Dark clock hours.'}</div>
+            )}
+          </>
         )}
         <div className="muted small">Screen settings apply to this device only.</div>
         <div className="muted small">Sync: {!online ? 'offline — entries are saved here and sent when back online' : stuck || unsent ? 'still sending — weak signal? Entries are safe on this phone and will go through.' : pending ? 'sending…' : 'up to date'}{watchdogAt ? ` · checked ${fmtTime(watchdogAt)}` : ''}</div>

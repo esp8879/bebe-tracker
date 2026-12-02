@@ -35,8 +35,8 @@ const GLYPHS: Record<IconName, (filled: boolean) => ReactNode> = {
       <path d="M12 8.5v7" />
     </g>
   ),
-  sleep: () => (
-    <path d="M19.5 14.25A7.75 7.75 0 1 1 9.75 4.5a6.25 6.25 0 0 0 9.75 9.75z" />
+  sleep: (filled) => (
+    <path d="M19.5 14.25A7.75 7.75 0 1 1 9.75 4.5a6.25 6.25 0 0 0 9.75 9.75z" fill={filled ? 'currentColor' : undefined} />
   ),
   today: (filled) => (
     <>

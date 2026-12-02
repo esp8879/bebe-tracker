@@ -47,7 +47,7 @@ export const bigScreen = () => typeof screen !== 'undefined' && Math.max(screen.
  * then only `wake()` (the clock's own tap) ends it, so the tap that wakes the screen never lands on a button.
  * Never starts while a sheet or overlay is open.
  */
-export function useIdleClock(afterMin: number): [boolean, () => void] {
+export function useIdleClock(afterMin: number): [boolean, () => void, () => void] {
   const [showing, setShowing] = useState(false);
   const last = useRef(Date.now());
   const showingRef = useRef(false);
@@ -65,7 +65,7 @@ export function useIdleClock(afterMin: number): [boolean, () => void] {
     }, 5_000);
     return () => { clearInterval(tick); evs.forEach((e) => window.removeEventListener(e, touch, { capture: true })); };
   }, [afterMin]);
-  return [showing, () => { last.current = Date.now(); setShowing(false); }];
+  return [showing, () => { last.current = Date.now(); setShowing(false); }, () => { setShowing(true); }];
 }
 
 export const wakeLockSupported = () => typeof navigator !== 'undefined' && 'wakeLock' in navigator;
