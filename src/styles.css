@@ -101,12 +101,14 @@ textarea { min-height: 64px; resize: vertical; }
 .tabbar .ico { height: 24px; }
 
 .list { display: flex; flex-direction: column; }
-.entry { display: flex; align-items: center; gap: 12px; padding: 12px 2px; border-bottom: 1px solid var(--line); width: 100%; background: transparent; border-left: 0; border-right: 0; border-top: 0; text-align: left; color: var(--text); }
+.entry { display: flex; align-items: center; gap: 12px; padding: 12px 10px; border-bottom: 1px solid var(--line); width: 100%; background: transparent; border-left: 0; border-right: 0; border-top: 0; text-align: left; color: var(--text); }
 .entry:last-child { border-bottom: 0; }
 .swipe { position: relative; overflow: hidden; }
-.swipe .entry { position: relative; background: var(--bg); touch-action: pan-y; }
+.swipe .entry { position: relative; background: transparent; touch-action: pan-y; }
+.swipe.swiping .entry { background: var(--bg); }
 .swipe:last-child .entry { border-bottom: 0; }
-.swipe-del { position: absolute; top: 0; bottom: 0; right: 0; width: 92px; border: 0; background: var(--red); color: #fff; font-weight: 700; font-size: 16px; }
+.swipe-del { position: absolute; top: 0; bottom: 0; right: 0; width: 92px; border: 0; background: var(--red); color: #fff; font-weight: 700; font-size: 16px; visibility: hidden; }
+.swipe.swiping .swipe-del { visibility: visible; }
 .entry .ico { width: 32px; }
 .entry .time { width: 74px; color: var(--muted); font-size: 15px; }
 .entry .desc { flex: 1; min-width: 0; }
@@ -117,7 +119,7 @@ textarea { min-height: 64px; resize: vertical; }
 .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 12px; }
 .stat { background: transparent; box-shadow: none; border-radius: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .stat .v { font-size: 20px; font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.stat .v small { font-size: 12px; font-weight: 400; color: var(--muted); }
+.stat .v small { font-size: 12px; font-weight: 500; color: inherit; }
 .stat .k { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .table-wrap { overflow-x: auto; margin: 0 -18px; padding: 0 18px; -webkit-overflow-scrolling: touch; }
@@ -273,16 +275,16 @@ table.compare td:nth-child(2) { font-weight: 700; }
   .clock-btn { border: 1px solid var(--border); background: var(--surface); color: var(--muted); border-radius: 999px; padding: 5px 13px; font-size: 13px; font-weight: 600; line-height: 1.2; }
   .clock-btn:active { background: var(--surface-hi); }
   .app .col-glance { display: flex; flex-direction: column; justify-content: center; align-self: center; padding-right: 32px; min-width: 0; min-height: 0; }
-  .app .col-glance > .timer { padding: 18px 0; font-size: clamp(24px, 3.8vh, 32px); gap: 16px; }
-  .app .col-glance > .timer .sub { font-size: clamp(15px, 2.1vh, 17px); margin-top: 4px; }
-  .app .col-glance > .timer .ico { width: 48px; }
-  .app .col-glance > .timer .ico svg { width: 28px; height: 28px; }
-  .app .col-glance > .timer .due { font-size: clamp(18px, 2.6vh, 22px); padding: 8px 14px; }
+  .app .screen.today .col-glance > .timer, .app .screen.today.roomy .col-glance > .timer.hero { padding: 22px 0; font-size: clamp(30px, 4.6vh, 38px); gap: 18px; }
+  .app .screen.today .col-glance > .timer .sub { font-size: clamp(17px, 2.4vh, 20px); margin-top: 5px; }
+  .app .screen.today .col-glance > .timer .ico { width: 54px; }
+  .app .screen.today .col-glance > .timer .ico svg { width: 30px; height: 30px; }
+  .app .screen.today .col-glance > .timer .due { font-size: clamp(20px, 2.9vh, 25px); padding: 9px 15px; }
   /* Long countdowns wrap rather than being cut off */
   .app .col-glance .timer .grow > span:first-child { white-space: normal; overflow: visible; line-height: 1.1; }
   .app .col-stats { display: flex; flex-direction: column; justify-content: center; align-self: center; padding: 6px 0 6px 32px; border-left: 1px solid var(--line); min-width: 0; min-height: 0; gap: 22px; }
-  .app .col-stats > .today-sec { padding: 20px 0 0; gap: 11px; }
-  .app .col-stats > .today-sec:first-child { border-top: 0; padding-top: 0; }
+  .app .screen.today .col-stats > .today-sec, .app .screen.today.roomy .col-stats > .today-sec { padding: 20px 0 0; gap: 11px; }
+  .app .screen.today .col-stats > .today-sec:first-child, .app .screen.today.roomy .col-stats > .today-sec:first-child { border-top: 0; padding-top: 0; }
   .app .col-stats .stats { gap: 16px 14px; }
   .app .col-stats .stat .v { font-size: clamp(24px, 3.5vh, 28px); }
   .app .col-stats .stat .v small { font-size: 14px; }

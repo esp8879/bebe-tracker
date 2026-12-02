@@ -53,9 +53,10 @@ export function EntryRow({ e }: { e: Entry }) {
     openEditor(e.type, { entry: e });
   };
   const offset = dragging ? dx : open ? -REVEAL : 0;
+  const swiping = dragging || open;
 
   return (
-    <div className="swipe">
+    <div className={`swipe${swiping ? ' swiping' : ''}`}>
       <button className="swipe-del" tabIndex={open ? 0 : -1} aria-hidden={!open} onClick={() => { setOpen(false); deleteWithUndo(e); }}>Delete</button>
       <button
         className="entry"
