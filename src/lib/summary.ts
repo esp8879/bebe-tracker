@@ -71,3 +71,17 @@ export function summarize(entries: Entry[]): DaySummary[] {
 export function summaryForDay(entries: Entry[], day: string): DaySummary {
   return summarize(entries.filter((e) => e.day === day))[0] ?? emptyDay(day);
 }
+
+/** Average bottle intake per logged day across `days`, ignoring days with no bottles logged. */
+export function bottleAvgOverDays(entries: Entry[], days: string[]): { days: number; mlPerDay: number; bottlesPerDay: number } {
+  const byDay = new Map(summarize(entries).map((s) => [s.day, s]));
+  let n = 0, ml = 0, bottles = 0;
+  for (const d of days) {
+    const s = byDay.get(d);
+    if (!s || s.bottle_ml <= 0) continue;
+    n++;
+    ml += s.bottle_ml;
+    bottles += s.bottles;
+  }
+  return { days: n, mlPerDay: n ? Math.round(ml / n) : 0, bottlesPerDay: n ? bottles / n : 0 };
+}

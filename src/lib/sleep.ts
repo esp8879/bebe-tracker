@@ -38,6 +38,9 @@ function dayBounds(day: string): [number, number] {
 
 export const sleepMs = (s: Sleep, now: number) => Math.max(0, (s.end_at ?? now) - s.at);
 
+/** True when a running sleep looks forgotten: >6h for a nap, >16h for overnight sleep. */
+export const isSleepStale = (s: Sleep, now: number) => sleepMs(s, now) > (s.night ? 16 : 6) * H;
+
 /** Total sleep that fell within a calendar day, splitting sleeps that cross midnight. A running sleep counts up to now. */
 export function sleepMsOnDay(entries: Entry[], day: string, now: number): number {
   const [d0, d1] = dayBounds(day);
@@ -47,6 +50,38 @@ export function sleepMsOnDay(entries: Entry[], day: string, now: number): number
     if (b > a) total += b - a;
   }
   return total;
+}
+
+/** Total nap sleep that fell within a calendar day (splitting across midnight). A running nap counts up to now. */
+export function napMsOnDay(entries: Entry[], day: string, now: number): number {
+  const [d0, d1] = dayBounds(day);
+  let total = 0;
+  for (const s of sleepsOf(entries)) {
+    if (s.night) continue;
+    const a = Math.max(s.at, d0), b = Math.min(s.end_at ?? now, d1);
+    if (b > a) total += b - a;
+  }
+  return total;
+}
+
+/**
+ * Contextual sleep tile for Today so far:
+ * - While in bed for the night (or once tonight's bedtime has started), shows tonight's sleep total ("night sleep")
+ * - Once daytime naps have started, shows today's nap total ("naps today")
+ * - After waking from night sleep and before the first nap, shows last night's sleep ("sleep last night")
+ */
+export function todaySleepTile(entries: Entry[], today: string, now: number, window = DEFAULT_NIGHT_SLEEP): { ms: number; label: 'night sleep' | 'sleep last night' | 'naps today' } {
+  const asleep = openSleep(entries);
+  if (asleep?.night) return { ms: nightStats(entries, nightKey(asleep.at), now).totalMs, label: 'night sleep' };
+  if (localParts(now).hh >= 12) {
+    const tonight = nightStats(entries, today, now);
+    if (tonight.totalMs > 0) return { ms: tonight.totalMs, label: 'night sleep' };
+  }
+  const napMs = napMsOnDay(entries, today, now);
+  if (napsOnDay(entries, today) > 0 || napMs > 0) return { ms: napMs, label: 'naps today' };
+  const pick = nightForToday(entries, now, window);
+  const lastMs = nightStats(entries, pick.key, now).totalMs;
+  return lastMs > 0 ? { ms: lastMs, label: 'sleep last night' } : { ms: 0, label: 'naps today' };
 }
 
 /** Naps that started on this calendar day. */
@@ -136,18 +171,45 @@ export function fmtEveningMinutes(m: number): string {
   return `${hh % 12 || 12}:${String(mm).padStart(2, '0')} ${hh < 12 ? 'AM' : 'PM'}`;
 }
 
-export interface WeekSummary { nights: number; firstStretchMs: number | null; longestMs: number | null; bedtimeMin: number | null; nightFeeds: number | null }
+export interface WeekSummary {
+  nights: number;
+  firstStretchMs: number | null;
+  longestMs: number | null;
+  nightTotalMs: number | null;
+  totalSleepMs: number | null;
+  napTotalMs: number | null;
+  bedtimeMin: number | null;
+  wakeMin: number | null;
+  nightFeeds: number | null;
+}
 
 /** Averages over the given nights, counting only nights that have a logged bedtime. */
 export function weekSummary(entries: Entry[], keys: string[], now: number, window = DEFAULT_NIGHT_SLEEP): WeekSummary {
   const stats = keys.map((k) => nightStats(entries, k, now)).filter((s) => s.bedtime !== null);
-  if (!stats.length) return { nights: 0, firstStretchMs: null, longestMs: null, bedtimeMin: null, nightFeeds: null };
+  const dayTotals = keys.map((k) => ({ total: sleepMsOnDay(entries, k, now), nap: napMsOnDay(entries, k, now) })).filter((d) => d.total > 0);
+  if (!stats.length) {
+    return {
+      nights: 0, firstStretchMs: null, longestMs: null, nightTotalMs: null,
+      totalSleepMs: dayTotals.length ? dayTotals.reduce((a, b) => a + b.total, 0) / dayTotals.length : null,
+      napTotalMs: dayTotals.length ? dayTotals.reduce((a, b) => a + b.nap, 0) / dayTotals.length : null,
+      bedtimeMin: null, wakeMin: null, nightFeeds: null,
+    };
+  }
   const avg = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
+  const allSleeps = sleepsOf(entries);
+  const wakes = stats.map((st) => {
+    const finished = allSleeps.filter((s) => s.night && nightKey(s.at) === st.key && s.end_at != null);
+    return finished.length ? Math.max(...finished.map((s) => s.end_at!)) : null;
+  }).filter((t): t is number => t !== null);
   return {
     nights: stats.length,
     firstStretchMs: avg(stats.map((s) => s.firstStretchMs)),
     longestMs: avg(stats.map((s) => s.longestMs)),
+    nightTotalMs: avg(stats.map((s) => s.totalMs)),
+    totalSleepMs: dayTotals.length ? avg(dayTotals.map((d) => d.total)) : null,
+    napTotalMs: dayTotals.length ? avg(dayTotals.map((d) => d.nap)) : null,
     bedtimeMin: avgEveningMinutes(stats.map((s) => s.bedtime!)),
+    wakeMin: avgEveningMinutes(wakes),
     nightFeeds: avg(stats.map((s) => nightFeeds(entries, s.key, now, window).length)),
   };
 }

@@ -198,18 +198,24 @@ table.summary td.expand { padding: 0; text-align: left; white-space: normal; }
 .night-times { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .night-times input { min-width: 0; }
 
-/* Sleep diary (Summary → Sleep): one row per night, 6 PM to 8 AM */
+/* Sleep diary (Summary → Sleep): one row per night (6 PM to 9 AM) or 24h day */
+.diary-layout { display: contents; }
 .diary { gap: 6px; }
+.diary .sec-head .seg { width: auto; }
+.diary .sec-head .seg button { padding: 4px 12px; min-height: 28px; font-size: 12px; }
 .diary-axis { position: relative; height: 14px; margin-left: 92px; font-size: 11px; color: var(--muted); }
 .diary-axis span { position: absolute; transform: translateX(-50%); }
 .diary-axis span:first-child { transform: none; }
+.diary-axis span.end { transform: translateX(-100%); }
 .diary-row { display: grid; grid-template-columns: 86px 1fr; gap: 6px; align-items: center; min-height: 34px; }
 .diary-label { display: flex; flex-direction: column; font-size: 12px; font-weight: 600; line-height: 1.25; min-width: 0; }
 .diary-label span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .diary-label .muted { font-weight: 500; font-size: 10.5px; }
 .diary-track { position: relative; height: 22px; background: var(--surface); border-radius: 6px; }
 .diary-grid { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--line); }
-.diary-bar { position: absolute; top: 5px; height: 12px; border-radius: 4px; background: var(--t-sleep); }
+.diary-bar { position: absolute; top: 5px; height: 12px; border: 0; padding: 0; border-radius: 4px; background: var(--t-sleep); }
+button.diary-bar { cursor: pointer; }
+button.diary-bar:hover, button.diary-bar:focus-visible { filter: brightness(1.15); }
 .diary-bar.nap { opacity: .55; }
 .diary-bar.p-contact { background: repeating-linear-gradient(135deg, var(--t-sleep) 0 3px, transparent 3px 6px); box-shadow: inset 0 0 0 1.5px var(--t-sleep); }
 .diary-bar.p-stroller { background: transparent; box-shadow: inset 0 0 0 1.5px var(--t-sleep); }
@@ -299,6 +305,7 @@ table.compare td:nth-child(2) { font-weight: 700; }
   .dock button { height: 56px; flex-direction: row; gap: 10px; font-size: 16px; border-radius: 14px; }
   .dock button .ico { height: 22px; }
   .dock button .ico svg { width: 22px; height: 22px; }
+  .diary-layout { display: grid; grid-template-columns: 1.45fr 1fr; gap: 32px; align-items: start; }
 }
 
 /* The sky: a soft glow from the top of the screen that follows the time of day on this device

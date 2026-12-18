@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { Entry, Sleep } from '../types';
 import { fromNYLocal, setTimezone } from './time';
-import { openSleep, lastWake, nightKey, sleepMsOnDay, napsOnDay, nightStats, latestNightKey, isBedtime, isNightSleepAt, nightForToday, lastCompletedNight, currentNight, nightsBack, nightFeeds, avgEveningMinutes, fmtEveningMinutes, weekSummary, loggedNights, placeNow, placeTrail, defaultPlace, placeSegments, longestOnDay } from './sleep';
+import { openSleep, lastWake, nightKey, sleepMsOnDay, napMsOnDay, napsOnDay, nightStats, latestNightKey, isBedtime, isNightSleepAt, isSleepStale, todaySleepTile, nightForToday, lastCompletedNight, currentNight, nightsBack, nightFeeds, avgEveningMinutes, fmtEveningMinutes, weekSummary, loggedNights, placeNow, placeTrail, defaultPlace, placeSegments, longestOnDay } from './sleep';
 
 setTimezone('America/New_York');
 const H = 3_600_000, M = 60_000;
@@ -109,5 +109,42 @@ describe('longestOnDay', () => {
     const list = [sleep(at(20, 9, 0), at(20, 13, 30), false), sleep(at(20, 22, 0), at(21, 2, 0), true), sleep(at(21, 1, 0), at(21, 9, 0), true)];
     expect(longestOnDay(list, '2026-10-20', at(21, 12))).toBe(4.5 * H);
     expect(longestOnDay(list, '2026-10-21', at(21, 12))).toBe(8 * H);
+  });
+});
+
+describe('isSleepStale, napMsOnDay, todaySleepTile, and extended weekSummary', () => {
+  it('uses 6h for naps and 16h for night sleep', () => {
+    const nap = sleep(at(20, 10, 0), null, false) as Sleep;
+    const night = sleep(at(20, 20, 0), null, true) as Sleep;
+    expect(isSleepStale(nap, at(20, 15, 0))).toBe(false);
+    expect(isSleepStale(nap, at(20, 16, 30))).toBe(true);
+    expect(isSleepStale(night, at(21, 8, 0))).toBe(false);
+    expect(isSleepStale(night, at(21, 12, 30))).toBe(true);
+  });
+
+  it('switches Today sleep tile across morning, naps, and bedtime', () => {
+    const base = [sleep(at(20, 20, 0), at(21, 7, 0), true)];
+    expect(todaySleepTile(base, '2026-10-21', at(21, 8, 0))).toEqual({ ms: 11 * H, label: 'sleep last night' });
+
+    const withNap = [...base, sleep(at(21, 9, 30), at(21, 11, 0), false)];
+    expect(napMsOnDay(withNap, '2026-10-21', at(21, 16, 0))).toBe(1.5 * H);
+    expect(todaySleepTile(withNap, '2026-10-21', at(21, 16, 0))).toEqual({ ms: 1.5 * H, label: 'naps today' });
+
+    const atBed = [...withNap, sleep(at(21, 20, 0), null, true)];
+    expect(todaySleepTile(atBed, '2026-10-21', at(21, 22, 0))).toEqual({ ms: 2 * H, label: 'night sleep' });
+    expect(todaySleepTile(atBed, '2026-10-22', at(22, 1, 0))).toEqual({ ms: 5 * H, label: 'night sleep' });
+  });
+
+  it('computes wake time, night total, total sleep, and nap average in weekSummary', () => {
+    const list = [
+      sleep(at(19, 20, 0), at(20, 6, 30), true),
+      sleep(at(20, 10, 0), at(20, 11, 30), false),
+      sleep(at(20, 20, 0), at(21, 7, 30), true),
+    ];
+    const w = weekSummary(list, ['2026-10-20', '2026-10-19'], at(21, 12));
+    expect(w.nightTotalMs).toBe(11 * H);
+    expect(fmtEveningMinutes(w.wakeMin!)).toBe('7:00 AM');
+    expect(w.napTotalMs).toBe(0.75 * H);
+    expect(w.totalSleepMs).toBe(8 * H); // (4h on Oct 19 + 12h on Oct 20) / 2
   });
 });

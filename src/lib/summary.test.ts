@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { summarize } from './summary';
+import { summarize, bottleAvgOverDays } from './summary';
 import { fromNYLocal, dayOf } from './time';
 import type { Entry } from '../types';
 import { mlToOz, gramsToLbOz, lbOzToGrams, pctChange, fmtPct, fmtLbOz } from './units';
@@ -48,6 +48,17 @@ describe('summarize', () => {
     const [d] = summarize(entries);
     expect(d.feeds).toBe(1);
     expect(d.formula_ml).toBe(20);
+  });
+  it('computes 7-day bottle average over logged days only', () => {
+    const entries: Entry[] = [
+      mk({ type: 'feed', at: fromNYLocal(2026, 9, 10, 10, 0), kind: 'bottle_formula', volume_ml: 600 }),
+      mk({ type: 'feed', at: fromNYLocal(2026, 9, 12, 10, 0), kind: 'bottle_formula', volume_ml: 400 }),
+      mk({ type: 'feed', at: fromNYLocal(2026, 9, 12, 15, 0), kind: 'bottle_formula', volume_ml: 400 }),
+    ];
+    expect(bottleAvgOverDays(entries, ['2026-09-12', '2026-09-11', '2026-09-10'])).toEqual({
+      days: 2, mlPerDay: 700, bottlesPerDay: 1.5,
+    });
+    expect(bottleAvgOverDays([], ['2026-09-12'])).toEqual({ days: 0, mlPerDay: 0, bottlesPerDay: 0 });
   });
 });
 

@@ -1,14 +1,14 @@
 import { useMemo, useState } from 'react';
 import { useStore } from '../data/store';
-import { summarize, activeEntries } from '../lib/summary';
+import { summarize, activeEntries, bottleAvgOverDays } from '../lib/summary';
 import { ageDaysOnDay, parseNYLocal, fmtShortDay, dayOf, fmtDayRelative } from '../lib/time';
 import { STOOL_COLORS, type EntryType } from '../types';
 import { EntryRow } from '../components/EntryRow';
 import { Chips, Seg } from '../components/common';
-import { volValue, volLabel } from '../lib/units';
+import { volValue, volLabel, fmtMl } from '../lib/units';
 import { useNav, type SummaryMode } from '../App';
 import { SleepDiary } from '../components/SleepDiary';
-import { sleepMsOnDay, napsOnDay, nightStats, longestOnDay } from '../lib/sleep';
+import { sleepMsOnDay, napsOnDay, nightStats, longestOnDay, nightsBack } from '../lib/sleep';
 import { fmtDur, fmtTime } from '../lib/time';
 
 const FILTERS: { value: EntryType | 'all'; label: string }[] = [
@@ -25,8 +25,21 @@ function DaysView() {
   const sleepOn = settings.sleep_enabled !== false;
   const cols = 8 + (sleepOn ? 4 : 0) + (diapers ? 4 : 0);
   const now = Date.now();
+  const last7 = nightsBack(dayOf(now), 8).slice(1);
+  const b7 = useMemo(() => bottleAvgOverDays(entries, last7), [entries, last7]);
+  const sleep7 = useMemo(() => {
+    if (!sleepOn) return 0;
+    const ds = last7.map((d) => sleepMsOnDay(entries, d, now)).filter((v) => v > 0);
+    return ds.length ? ds.reduce((a, b) => a + b, 0) / ds.length : 0;
+  }, [entries, last7, sleepOn, now]);
   return (
-    <div className="card" style={{ padding: 0 }}>
+    <>
+      {b7.days >= 2 && (
+        <div className="muted small mono">
+          7-day avg · {fmtMl(b7.mlPerDay, false)}/day · {b7.bottlesPerDay.toFixed(1)} bottles/day{sleep7 > 0 ? ` · ${fmtDur(sleep7)} sleep` : ''}
+        </div>
+      )}
+      <div className="card" style={{ padding: 0 }}>
       <div className="table-wrap" style={{ margin: 0, padding: 0 }}>
         <table className="summary">
           <thead>
@@ -76,6 +89,7 @@ function DaysView() {
       </div>
       {!olderLoaded && <button className="btn ghost block" onClick={() => void loadOlder()}>Show days older than 30 days</button>}
     </div>
+    </>
   );
 }
 

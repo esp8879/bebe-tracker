@@ -3,15 +3,15 @@ import { useStore } from '../data/store';
 import { useUI } from '../ui';
 import { useNav } from '../App';
 import { useMinuteNow, useNow } from '../hooks';
-import { dayOf, parseNYLocal, ageAt, ageDaysOnDay, fmtTime, fmtDur, fmtWhen, fmtShortDay, fmtLongDate } from '../lib/time';
+import { dayOf, parseNYLocal, ageAt, ageDaysOnDay, fmtAge, fmtTime, fmtDur, fmtWhen, fmtShortDay, fmtLongDate } from '../lib/time';
 import { useDevice, useIdleClock, useMedia, TABLET_LANDSCAPE } from '../device';
 import { isNightAt, nextFeedDue, medTimer, rotationNext, pumpTimer, recentDoses, ROTATION_MEDS } from '../lib/timers';
-import { summaryForDay } from '../lib/summary';
+import { bottleAvgOverDays, summaryForDay } from '../lib/summary';
 import { MEDS, STOOL_COLORS, medLabel, allMeds, type Med } from '../types';
 import { volValue, volLabel, fmtMl, fmtWeight, fmtPct, pctChange } from '../lib/units';
 import { WeightChart } from '../components/WeightChart';
 import { NightsCard } from '../components/SleepDiary';
-import { placeTrail, openSleep, lastWake, sleepMsOnDay, napsOnDay, nightStats, nightForToday, loggedNights, nightFeeds, lastCompletedNight, DEFAULT_NIGHT_SLEEP } from '../lib/sleep';
+import { placeTrail, openSleep, lastWake, napsOnDay, loggedNights, isSleepStale, todaySleepTile, nightsBack, DEFAULT_NIGHT_SLEEP } from '../lib/sleep';
 import { Icon } from '../components/Icon';
 
 /** "2:04 PM", or "Mon 2:04 PM" when the saved data is from another day. */
@@ -59,16 +59,17 @@ export function Today() {
   const asleep = sleepOn ? openSleep(entries) : null;
   const woke = sleepOn && !asleep ? lastWake(entries) : null;
   const naps = sleepOn ? napsOnDay(entries, today) : 0;
-  const sleptToday = sleepOn ? sleepMsOnDay(entries, today, now) : 0;
-  const nightPick = sleepOn ? nightForToday(entries, now, settings.night_sleep ?? DEFAULT_NIGHT_SLEEP) : null;
-  const night = nightPick ? nightStats(entries, nightPick.key, now) : null;
-  const stale = !!asleep && now - asleep.at > 12 * 3_600_000;
+  const stale = !!asleep && isSleepStale(asleep, now);
   // Once a few nights are logged, the Nights chart takes the weight card's place (weight is on its own tab).
   const showNights = sleepOn && loggedNights(entries, now, 14) >= 3;
   const stool = s.last_stool ? STOOL_COLORS.find((c) => c.value === s.last_stool) : undefined;
   const lastW = weights[weights.length - 1];
   const birthW = weights[0];
   const nextAppt = appointments.filter((a) => !a.deleted_at && a.at >= now - 2 * 3_600_000).sort((a, b) => a.at - b.at)[0];
+  const last7Days = nightsBack(today, 8).slice(1);
+  const bottle7d = bottleAvgOverDays(entries, last7Days);
+  const avgBottleMl = s.bottles > 0 ? Math.round(s.bottle_ml / s.bottles) : 0;
+  const sleepTile = sleepOn ? todaySleepTile(entries, today, now, settings.night_sleep ?? DEFAULT_NIGHT_SLEEP) : null;
 
   // "ago" strings: whole hours once it's been a while, so a row like "Lovenox 20h ago" stays on one line
   const ago = (ms: number) => ms >= 6 * 3_600_000 ? `${Math.round(ms / 3_600_000)}h` : fmtDur(ms);
@@ -80,11 +81,15 @@ export function Today() {
   const roomy = timerRows <= 3;
   // Roomy rows but with the extra diaper line under the tiles: a little less air so it still fits.
   const snug = roomy && sleepOn && settings.diapers_enabled !== false;
+  const calmNightFeed = !!asleep?.night && !!feed && feed.status !== 'ok';
   const feedLine = !feed ? 'No feeds logged yet'
+    : calmNightFeed ? `Last feed ${ago(now - feed.lastAt)} ago`
     : feed.status === 'ok' ? `Feed in ${fmtDur(feed.remainingMs)}`
     : feed.status === 'due' ? `Feed due · ${fmtDur(-feed.remainingMs)} ago`
     : `Feed overdue · ${fmtDur(-feed.remainingMs)}`;
-  const feedClass = !feed || feed.status === 'ok' ? '' : feed.status === 'due' ? 'amber' : 'red';
+  const feedClass = !feed || feed.status === 'ok' || calmNightFeed ? '' : feed.status === 'due' ? 'amber' : 'red';
+  const ageLabel = fmtAge(dob, now);
+  const headerAge = !ageLabel ? '' : age.days < 14 ? `Day ${ageDaysOnDay(dob, today)} · ${ageLabel}` : ageLabel;
 
   const bottleSub = s.formula_ml > 0 && s.breastmilk_bottle_ml > 0
     ? `${volValue(s.formula_ml)} f · ${volValue(s.breastmilk_bottle_ml)} bm`
@@ -95,7 +100,7 @@ export function Today() {
   return (
     <div className={`screen today${roomy ? ' roomy' : ''}${snug ? ' snug' : ''}${freshness === 'checking' ? ' checking' : ''}`} aria-busy={freshness === 'checking'}>
       <div className="row">
-        <h1 style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>{settings.baby_name} <span className="muted small" style={{ fontWeight: 500 }}>Day {ageDaysOnDay(dob, today)} · {age.days}d {age.hours}h old</span></h1>
+        <h1 style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>{settings.baby_name}{headerAge && <span className="muted small" style={{ fontWeight: 500 }}>{headerAge}</span>}</h1>
         <div className="today-right">
           {tablet && dev.clockAfterMin > 0 && (
             <button type="button" className="clock-btn" onClick={(e) => { e.stopPropagation(); sleepNow(); }} aria-label="Show clock">Clock</button>
@@ -117,7 +122,9 @@ export function Today() {
           <span className="ico t-feed"><Icon name="feed" /></span>
           <span className="grow">
             <span className={feedClass}>{feedLine}</span>
-            <span className="sub">{feed ? `Last feed ${fmtTime(feed.lastAt)}${nightOn ? ` · ${feed.night ? 'night' : 'day'}, ${fmtDur(feed.intervalMin * 60_000)}` : ''}` : 'Tap to log the first feed'}</span>
+            <span className="sub">{!feed ? 'Tap to log the first feed'
+              : calmNightFeed ? `${fmtTime(feed.lastAt)} · night sleep`
+              : `Last feed ${fmtTime(feed.lastAt)}${nightOn ? ` · ${feed.night ? 'night' : 'day'}, ${fmtDur(feed.intervalMin * 60_000)}` : ''}`}</span>
           </span>
           {feed?.status === 'ok' && <span className="due">{fmtTime(feed.dueAt)}</span>}
         </button>
@@ -220,15 +227,18 @@ export function Today() {
 
       <div className="col-stats">
         <div className="today-sec sofar">
-          <h3>Today so far</h3>
+          <div className="sec-head">
+            <h3>Today so far</h3>
+            {bottle7d.days >= 2 && <span className="faint small mono">7d avg {fmtMl(bottle7d.mlPerDay, false)}</span>}
+          </div>
           <div className="stats">
             <div className="stat"><span className="v">{s.bottles}</span><span className="k">bottles</span></div>
             <div className="stat"><span className="v">{volValue(s.bottle_ml)} <small>{volLabel()}</small></span><span className="k">{bottleSub}</span></div>
             <div className="stat"><span className="v">{volValue(s.pumped_ml)} <small>{volLabel()}</small></span><span className="k">pumped</span></div>
-            {sleepOn && (<>
-              <div className="stat"><span className="v">{fmtDur(sleptToday)}</span><span className="k">sleep today</span></div>
+            {sleepTile && (<>
+              <div className="stat"><span className="v">{fmtDur(sleepTile.ms)}</span><span className="k">{sleepTile.label}</span></div>
               <div className="stat"><span className="v">{naps}</span><span className="k">{naps === 1 ? 'nap' : 'naps'}</span></div>
-              <div className="stat"><span className="v">{showNights ? nightFeeds(entries, lastCompletedNight(now, settings.night_sleep ?? DEFAULT_NIGHT_SLEEP), now, settings.night_sleep ?? DEFAULT_NIGHT_SLEEP).length : night && night.longestMs ? fmtDur(night.longestMs) : '—'}</span><span className="k">{showNights ? 'night feeds' : nightPick?.tonight ? 'tonight max' : 'last night max'}</span></div>
+              <div className="stat"><span className="v">{avgBottleMl ? <>{volValue(avgBottleMl)} <small>{volLabel()}</small></> : '—'}</span><span className="k">avg / bottle</span></div>
             </>)}
             {settings.diapers_enabled !== false && !sleepOn && (<>
               <div className="stat"><span className="v">{s.diapers}</span><span className="k">diapers</span></div>
@@ -280,7 +290,7 @@ export function Today() {
         const [hm, ap] = fmtTime(now).split(' ');
         const [dx, dy] = DRIFT[Math.floor(now / 600_000) % DRIFT.length];
         const glance: { k: 'feed' | 'sleep' | 'pump' | 'mom_med'; head: string; cls?: string; sub: React.ReactNode; state?: 'asleep' | 'awake'; filled?: boolean }[] = [
-          { k: 'feed', head: feedLine, cls: feedClass, sub: !feed ? '' : feed.status === 'ok' ? <><span className="next">Next {fmtTime(feed.dueAt)}</span> · last fed {fmtTime(feed.lastAt)}</> : `Last fed ${fmtTime(feed.lastAt)}` },
+          { k: 'feed', head: feedLine, cls: feedClass, sub: !feed ? '' : calmNightFeed ? `${fmtTime(feed.lastAt)} · night sleep` : feed.status === 'ok' ? <><span className="next">Next {fmtTime(feed.dueAt)}</span> · last fed {fmtTime(feed.lastAt)}</> : `Last fed ${fmtTime(feed.lastAt)}` },
         ];
         if (sleepOn) glance.push(asleep
           ? stale
@@ -356,7 +366,7 @@ export function Today() {
                 </div>
               ))}
             </div>
-            <div className="clock-name">{settings.baby_name}{!Number.isNaN(dob) ? ` · Day ${ageDaysOnDay(dob, today)}` : ''}</div>
+            <div className="clock-name">{settings.baby_name}{ageLabel ? ` · ${ageLabel}` : ''}</div>
             {(() => {
               // How sure this screen is that it shows the latest: refreshed every minute by the watchdog.
               const last = confirmedAt ?? syncedAt;

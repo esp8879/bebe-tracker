@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { dayOf, fromNYLocal, parseNYLocal, toDatetimeLocal, addDays, ageAt, ageDaysOnDay, fmtHM, fmtDur, fmtWhen, fmtRelative, setTimezone, getTimezone } from './time';
+import { dayOf, fromNYLocal, parseNYLocal, toDatetimeLocal, addDays, ageAt, ageDaysOnDay, fmtAge, fmtHM, fmtDur, fmtWhen, fmtRelative, setTimezone, getTimezone } from './time';
 
 describe('New York day bucketing', () => {
   it('buckets 23:50 and 00:10 into different days', () => {
@@ -41,6 +41,15 @@ describe('age', () => {
     const dob = fromNYLocal(2026, 1, 15, 23, 0);
     expect(ageDaysOnDay(dob, '2026-01-15')).toBe(0);
     expect(ageDaysOnDay(dob, '2026-01-16')).toBe(1);
+  });
+  it('formats age across days, weeks, and months', () => {
+    const dob = fromNYLocal(2026, 9, 9, 10, 0);
+    expect(fmtAge(dob, fromNYLocal(2026, 9, 14, 15, 0))).toBe('5d 5h old');
+    expect(fmtAge(dob, fromNYLocal(2026, 9, 30, 12, 0))).toBe('3w');
+    expect(fmtAge(dob, fromNYLocal(2026, 10, 4, 12, 0))).toBe('3w 4d');
+    expect(fmtAge(dob, fromNYLocal(2026, 11, 9, 12, 0))).toBe('2m');
+    expect(fmtAge(dob, fromNYLocal(2026, 12, 17, 19, 0))).toBe('3m 1w');
+    expect(fmtAge(fromNYLocal(2026, 1, 31, 8, 0), fromNYLocal(2026, 3, 31, 12, 0))).toBe('2m');
   });
 });
 

@@ -90,6 +90,26 @@ export function ageAt(dobMs: number, nowMs: number): { days: number; hours: numb
   const days = Math.floor(diff / 86_400_000);
   return { days, hours: Math.floor((diff - days * 86_400_000) / 3_600_000) };
 }
+/** "3d 6h old" (<14d), "3w 4d" (<2m), "3m 1w" (2m+). Uses calendar months in the household timezone. */
+export function fmtAge(dobMs: number, nowMs: number): string {
+  if (Number.isNaN(dobMs)) return '';
+  const { days, hours } = ageAt(dobMs, nowMs);
+  if (days < 14) return `${days}d ${hours}h old`;
+  const a = localParts(dobMs), b = localParts(nowMs);
+  let months = (b.y - a.y) * 12 + (b.m - a.m);
+  if (b.d < a.d) months--;
+  if (months < 2) {
+    const w = Math.floor(days / 7), rem = days % 7;
+    return rem ? `${w}w ${rem}d` : `${w}w`;
+  }
+  const ty = a.y + Math.floor((a.m - 1 + months) / 12);
+  const tm = ((a.m - 1 + months) % 12) + 1;
+  const maxDay = new Date(Date.UTC(ty, tm, 0)).getUTCDate();
+  const anchorDay = dayOf(fromNYLocal(ty, tm, Math.min(a.d, maxDay), 12, 0));
+  const extraDays = Math.max(0, Math.round((dayStartMs(dayOf(nowMs)) - dayStartMs(anchorDay)) / 86_400_000));
+  const extraWeeks = Math.floor(extraDays / 7);
+  return extraWeeks > 0 ? `${months}m ${extraWeeks}w` : `${months}m`;
+}
 /** Age in whole days for a given calendar day (day 0 = day of birth). */
 export function ageDaysOnDay(dobMs: number, day: string): number { return Math.round((dayStartMs(day) - dayStartMs(dayOf(dobMs))) / 86_400_000); }
 /** "in 2h 15m", "in 3 days", "now", "2h ago" — for appointments. */
