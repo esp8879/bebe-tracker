@@ -126,7 +126,7 @@ export function Today() {
               : calmNightFeed ? `${fmtTime(feed.lastAt)} · night sleep`
               : `Last feed ${fmtTime(feed.lastAt)}${nightOn ? ` · ${feed.night ? 'night' : 'day'}, ${fmtDur(feed.intervalMin * 60_000)}` : ''}`}</span>
           </span>
-          {feed?.status === 'ok' && <span className="due">{fmtTime(feed.dueAt)}</span>}
+          {feed?.status === 'ok' ? <span className="due">{fmtTime(feed.dueAt)}</span> : <span className="row-act">+ Feed</span>}
         </button>
 
         {sleepOn && (
@@ -140,6 +140,7 @@ export function Today() {
                 : woke ? `Woke ${fmtTime(woke)} · ${naps} ${naps === 1 ? 'nap' : 'naps'} today`
                 : 'Tap Sleep when she falls asleep'}</span>
             </span>
+            <span className={`row-act${asleep ? ' sleep-act' : ''}`}>{asleep ? 'Woke up' : '+ Sleep'}</span>
           </button>
         )}
 
@@ -151,7 +152,7 @@ export function Today() {
               : <span className={pump.ok ? 'green' : ''}>{pump.ok ? 'Pump OK now' : `Pump in ${fmtDur(pump.remainingMs)}`}</span>}
             <span className="sub">{!pump ? 'Tap to log a pump' : `${pump.okAt === null ? fmtTime(pump.lastAt) : `Last pump ${fmtTime(pump.lastAt)}`} · ${s.pumps} today${s.pumped_ml ? ` · ${fmtMl(s.pumped_ml, false)}` : ''}`}</span>
           </span>
-          {pump && pump.okAt !== null && !pump.ok && <span className="due">{fmtTime(pump.okAt)}</span>}
+          {pump && pump.okAt !== null && !pump.ok ? <span className="due">{fmtTime(pump.okAt)}</span> : <span className="row-act">+ Pump</span>}
         </button>
 
         {medsOn && compactMeds && (() => {
@@ -169,7 +170,7 @@ export function Today() {
                 <span className={first.ok ? 'green' : ''}>{first.head}</span>
                 <span className="sub">{rest.map((r) => r.tail).join(' · ')}</span>
               </span>
-              {first.pill && <span className="due">{fmtTime(first.pill)}</span>}
+              {first.pill ? <span className="due">{fmtTime(first.pill)}</span> : <span className="row-act">+ Med</span>}
             </button>
           );
         })()}
@@ -181,6 +182,7 @@ export function Today() {
                 <span>{medLabel(d.med)} {ago(now - d.lastAt)} ago</span>
                 <span className="sub">{fmtTime(d.lastAt)}{d.dose ? ` · ${d.dose}` : ''}</span>
               </span>
+              <span className="row-act">+ Med</span>
             </button>
           ))}
           {lastMode && recent.length === 0 && (
@@ -190,6 +192,7 @@ export function Today() {
                 <span className="muted">No doses in the last 24 hours</span>
                 <span className="sub">Tap to log one</span>
               </span>
+              <span className="row-act">+ Med</span>
             </button>
           )}
           {rot && (
@@ -199,7 +202,7 @@ export function Today() {
                 <span className={rot.ok ? 'green' : ''}>{rot.ok ? `${medLabel(rot.med)} OK now` : `${medLabel(rot.med)} in ${fmtDur(rot.remainingMs)}`}</span>
                 <span className="sub">Tylenol {rot.last.tylenol ? fmtTime(rot.last.tylenol) : '—'} · Ibuprofen {rot.last.motrin ? fmtTime(rot.last.motrin) : '—'}</span>
               </span>
-              {!rot.ok && rot.okAt && <span className="due">{fmtTime(rot.okAt)}</span>}
+              {!rot.ok && rot.okAt ? <span className="due">{fmtTime(rot.okAt)}</span> : <span className="row-act">+ Med</span>}
             </button>
           )}
           {meds.map((m) => (
@@ -209,7 +212,7 @@ export function Today() {
                 <span className={m.ok ? 'green' : ''}>{m.ok ? `${medLabel(m.med)} OK now` : `${medLabel(m.med)} in ${fmtDur(m.remainingMs)}`}</span>
                 <span className="sub">{m.lastAt ? `Last dose ${fmtTime(m.lastAt)}` : 'No dose logged yet'}</span>
               </span>
-              {!m.ok && m.okAt && <span className="due">{fmtTime(m.okAt)}</span>}
+              {!m.ok && m.okAt ? <span className="due">{fmtTime(m.okAt)}</span> : <span className="row-act">+ Med</span>}
             </button>
           ))}
           {!lastMode && !rot && meds.length === 0 && (
@@ -229,7 +232,12 @@ export function Today() {
         <div className="today-sec sofar">
           <div className="sec-head">
             <h3>Today so far</h3>
-            {bottle7d.days >= 2 && <span className="faint small mono">7d avg {fmtMl(bottle7d.mlPerDay, false)}</span>}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              {bottle7d.days >= 2 && <span className="faint small mono">7d avg {fmtMl(bottle7d.mlPerDay, false)}</span>}
+              {settings.diapers_enabled !== false && !sleepOn && (
+                <button type="button" className="row-act" onClick={() => openEditor('diaper')}>+ Diaper</button>
+              )}
+            </div>
           </div>
           <div className="stats">
             <div className="stat"><span className="v">{s.bottles}</span><span className="k">bottles</span></div>
@@ -250,7 +258,10 @@ export function Today() {
             <div className="muted small ellipsis">Breastfeeding: {s.breast} session{s.breast === 1 ? '' : 's'}{s.breast_min ? `, ${s.breast_min} min` : ''}</div>
           )}
           {settings.diapers_enabled !== false && sleepOn && (
-            <div className="muted small ellipsis">Diapers: {s.diapers ? <>{s.diapers} · {s.wet} wet · {s.dirty} dirty{stool && <> <span className="swatch" style={{ background: stool.swatch, verticalAlign: 'middle' }} /></>}</> : 'none today'}</div>
+            <div className="row diaper-row">
+              <div className="muted small ellipsis">Diapers: {s.diapers ? <>{s.diapers} · {s.wet} wet · {s.dirty} dirty{stool && <> <span className="swatch" style={{ background: stool.swatch, verticalAlign: 'middle' }} /></>}</> : 'none today'}</div>
+              <button type="button" className="row-act" onClick={() => openEditor('diaper')}>+ Diaper</button>
+            </div>
           )}
         </div>
 
