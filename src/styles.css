@@ -95,7 +95,7 @@ textarea { min-height: 64px; resize: vertical; }
 @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
 
 .tabbar { position: fixed; left: var(--tab-side); right: var(--tab-side); bottom: var(--tab-bottom); z-index: 30; pointer-events: none; display: flex; justify-content: center; }
-.tabbar > div { pointer-events: auto; max-width: calc(560px - 2 * var(--tab-side)); width: 100%; height: var(--tab-h); display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; padding: 5px; border-radius: 999px; background: rgba(24, 26, 36, .88); border: 1px solid rgba(255, 255, 255, .16); backdrop-filter: blur(20px) saturate(140%); -webkit-backdrop-filter: blur(20px) saturate(140%); box-shadow: 0 12px 30px rgba(0, 0, 0, .44), inset 0 1px 0 rgba(255, 255, 255, .06); }
+.tabbar > div { pointer-events: auto; max-width: calc(560px - 2 * var(--tab-side)); width: 100%; height: var(--tab-h); display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 5px; border-radius: 999px; background: rgba(24, 26, 36, .88); border: 1px solid rgba(255, 255, 255, .16); backdrop-filter: blur(20px) saturate(140%); -webkit-backdrop-filter: blur(20px) saturate(140%); box-shadow: 0 12px 30px rgba(0, 0, 0, .44), inset 0 1px 0 rgba(255, 255, 255, .06); }
 .tabbar button { border: 0; background: transparent; color: var(--muted); height: 100%; border-radius: 999px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 10.5px; font-weight: 600; transition: background-color .18s, color .15s; }
 .tabbar button.on { background: rgba(255, 154, 194, .16); color: var(--accent); box-shadow: inset 0 0 0 1px rgba(255, 154, 194, .30); }
 .tabbar button:active { color: var(--text); }

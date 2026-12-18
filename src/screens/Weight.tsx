@@ -6,7 +6,7 @@ import { fmtWeight, fmtWeightAlt, fmtPct, pctChange, fmtSignedG } from '../lib/u
 import { WEIGHT_SOURCES } from '../types';
 import { Icon } from '../components/Icon';
 
-export function Weight() {
+export function WeightBody() {
   const { weights, settings } = useStore();
   const { openWeightEditor } = useUI();
   const birth = weights[0];
@@ -14,11 +14,7 @@ export function Weight() {
   const list = [...weights].reverse();
 
   return (
-    <div className="screen">
-      <div className="row">
-        <h1>Weight</h1>
-        <button className="btn primary" onClick={() => openWeightEditor()}>{weights.length ? '+ Add' : '+ Birth weight'}</button>
-      </div>
+    <>
       {weights.length === 0 ? (
         <div className="card muted">Start with the birth weight from the hospital paperwork. Later weigh-ins show their change from it.</div>
       ) : (
@@ -52,6 +48,6 @@ export function Weight() {
           </div>
         </>
       )}
-    </div>
+    </>
   );
 }

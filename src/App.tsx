@@ -12,22 +12,22 @@ import { Editor } from './components/editors';
 import { Today } from './screens/Today';
 import { Summary } from './screens/Summary';
 import { Settings } from './screens/Settings';
-import { Appointments } from './screens/Appointments';
+import { Care } from './screens/Care';
 import { ApptEditor } from './components/ApptEditor';
-import { Weight } from './screens/Weight';
 import { WeightEditor } from './components/WeightEditor';
 import { Setup } from './components/Setup';
 import { DocViewer } from './components/DocViewer';
 import type { Who } from './types';
 import { Icon, Mark, type IconName } from './components/Icon';
 
-export type Tab = 'today' | 'summary' | 'weight' | 'appointments' | 'settings';
+export type Tab = 'today' | 'summary' | 'care' | 'settings';
 export type SummaryMode = 'days' | 'entries' | 'sleep';
-const NavCtx = createContext<{ tab: Tab; setTab: (t: Tab) => void; summaryMode: SummaryMode; setSummaryMode: (m: SummaryMode) => void }>({ tab: 'today', setTab: () => undefined, summaryMode: 'days', setSummaryMode: () => undefined });
+export type CareMode = 'weight' | 'appointments';
+const NavCtx = createContext<{ tab: Tab; setTab: (t: Tab) => void; summaryMode: SummaryMode; setSummaryMode: (m: SummaryMode) => void; careMode: CareMode; setCareMode: (m: CareMode) => void }>({ tab: 'today', setTab: () => undefined, summaryMode: 'days', setSummaryMode: () => undefined, careMode: 'weight', setCareMode: () => undefined });
 export const useNav = () => useContext(NavCtx);
 const TABS: { id: Tab; label: string }[] = [
-  { id: 'today', label: 'Today' }, { id: 'summary', label: 'Summary' }, { id: 'weight', label: 'Weight' },
-  { id: 'appointments', label: 'Appts' }, { id: 'settings', label: 'Settings' },
+  { id: 'today', label: 'Today' }, { id: 'summary', label: 'Summary' },
+  { id: 'care', label: 'Care' }, { id: 'settings', label: 'Settings' },
 ];
 
 function WhoPicker({ onPick, names }: { onPick: (w: Who) => void; names: { dad: string; mom: string; other?: string } }) {
@@ -76,6 +76,7 @@ function BottomBand({ dep }: { dep: string }) {
 function Shell() {
   const [tab, setTab] = useState<Tab>('today');
   const [summaryMode, setSummaryMode] = useState<SummaryMode>('days');
+  const [careMode, setCareMode] = useState<CareMode>('weight');
   // Each tab opens at the top; otherwise a long tab's scroll carries over and tucks the next one under the status bar.
   useEffect(() => { window.scrollTo(0, 0); }, [tab]);
   const { editor, apptEditor, weightEditor, openEditor } = useUI();
@@ -92,12 +93,11 @@ function Shell() {
     { key: 'mom_med', label: 'Meds', on: tracked.meds_enabled !== false, act: () => openEditor('mom_med') },
   ].filter((d) => d.on);
   return (
-    <NavCtx.Provider value={{ tab, setTab, summaryMode, setSummaryMode }}>
+    <NavCtx.Provider value={{ tab, setTab, summaryMode, setSummaryMode, careMode, setCareMode }}>
     <div className="app">
       {tab === 'today' && <Today />}
       {tab === 'summary' && <Summary />}
-      {tab === 'weight' && <Weight />}
-      {tab === 'appointments' && <Appointments />}
+      {tab === 'care' && <Care />}
       {tab === 'settings' && <Settings />}
       {tab === 'today' && (
         <div className="dock"><div style={{ gridTemplateColumns: `repeat(${dock.length}, 1fr)` }}>
@@ -108,7 +108,7 @@ function Shell() {
           ))}
         </div></div>
       )}
-      <BottomBand dep={`${tab}:${summaryMode}`} />
+      <BottomBand dep={`${tab}:${summaryMode}:${careMode}`} />
       <nav className="tabbar"><div>
         {TABS.map((t) => (
           <button

@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
  * bottle in the app mark. Tab icons take `filled` for their active state. Colour comes from
  * `currentColor`; wrap in a `.ico` span with a `t-<type>` class for the per-type tint.
  */
-export type IconName = 'feed' | 'diaper' | 'pump' | 'mom_med' | 'sleep' | 'today' | 'summary' | 'weight' | 'appointments' | 'settings';
+export type IconName = 'feed' | 'diaper' | 'pump' | 'mom_med' | 'sleep' | 'today' | 'summary' | 'care' | 'weight' | 'appointments' | 'settings';
 
 const GLYPHS: Record<IconName, (filled: boolean) => ReactNode> = {
   feed: () => (
@@ -52,6 +52,9 @@ const GLYPHS: Record<IconName, (filled: boolean) => ReactNode> = {
       <circle cx="5" cy="17" r={filled ? 1.4 : 1.1} fill="currentColor" stroke="none" />
       <path d="M9 7h11M9 12h8M9 17h10" strokeWidth={filled ? 2.25 : undefined} />
     </>
+  ),
+  care: (filled) => (
+    <path d="M12 19.25s-7-4.35-7-9.5a4.25 4.25 0 0 1 7-3.2 4.25 4.25 0 0 1 7 3.2c0 5.15-7 9.5-7 9.5z" fill={filled ? 'currentColor' : undefined} />
   ),
   weight: (filled) => (
     <>

@@ -20,9 +20,8 @@ function ApptRow({ a, now }: { a: Appointment; now: number }) {
   );
 }
 
-export function Appointments() {
+export function AppointmentsBody() {
   const { appointments } = useStore();
-  const { openApptEditor } = useUI();
   const now = useNow(60_000);
   const { upcoming, past } = useMemo(() => {
     const live = appointments.filter((a) => !a.deleted_at);
@@ -34,11 +33,7 @@ export function Appointments() {
   }, [appointments, now]);
 
   return (
-    <div className="screen">
-      <div className="row">
-        <h1>Appointments</h1>
-        <button className="btn primary" onClick={() => openApptEditor()}>+ Add</button>
-      </div>
+    <>
       <div>
         <div className="day-head"><h2>Upcoming</h2><span className="muted small">{upcoming.length}</span></div>
         {upcoming.length === 0 ? (
@@ -53,6 +48,6 @@ export function Appointments() {
           <div className="card list" style={{ opacity: .65 }}>{past.map((a) => <ApptRow key={a.id} a={a} now={now} />)}</div>
         </div>
       )}
-    </div>
+    </>
   );
 }

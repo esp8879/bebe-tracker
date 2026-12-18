@@ -23,7 +23,7 @@ const DRIFT: [number, number][] = [[0, 0], [4, 2], [6, -2], [2, -4], [-4, -3], [
 export function Today() {
   const { entries, settings, pending, stuck, online, appointments, weights, demo, freshness, syncedAt, confirmedAt, behind, unsent } = useStore();
   const { openEditor, openWeightEditor } = useUI();
-  const { setTab, setSummaryMode } = useNav();
+  const { setTab, setSummaryMode, setCareMode } = useNav();
   // Clock mode (big screens held sideways, per device): after a few idle minutes the clock takes over.
   const dev = useDevice();
   const tablet = useMedia(TABLET_LANDSCAPE);
@@ -266,7 +266,7 @@ export function Today() {
         </div>
 
         {showNights ? <NightsCard onOpen={() => { setSummaryMode('sleep'); setTab('summary'); }} /> : (
-          <div className="today-sec pressable weight-sec" onClick={() => (weights.length ? setTab('weight') : openWeightEditor())}>
+          <div className="today-sec pressable weight-sec" onClick={() => { if (weights.length) { setCareMode('weight'); setTab('care'); } else openWeightEditor(); }}>
             <div className="sec-head"><h3>Weight</h3><span className="faint small">{weights.length ? 'Chart ›' : 'Add ›'}</span></div>
             {lastW ? (
               <div className="row">
@@ -282,7 +282,7 @@ export function Today() {
           </div>
         )}
 
-        <div className="today-sec pressable appt-sec" onClick={() => setTab('appointments')}>
+        <div className="today-sec pressable appt-sec" onClick={() => { setCareMode('appointments'); setTab('care'); }}>
           <h3>Next appointment</h3>
           {nextAppt ? (
             <div className="appt-line">
