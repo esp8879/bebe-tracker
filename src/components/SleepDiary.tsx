@@ -57,9 +57,6 @@ export function SleepDiary() {
   const pct = (t: number, [a, b]: [number, number]) => Math.min(100, Math.max(0, ((t - a) / (b - a)) * 100));
   const spanH = spanMode === 'night' ? 15 : 24;
   const ticks = spanMode === 'night' ? NIGHT_TICKS : DAY_TICKS;
-  const showStretches = [thisWeek, before].some((w) => w.firstStretchMs != null && w.longestMs != null
-    && (Math.abs(w.longestMs - w.firstStretchMs) >= 15 * 60_000 || (w.nightTotalMs != null && w.nightTotalMs - w.firstStretchMs >= 30 * 60_000)));
-  const showNightFeeds = (thisWeek.nightFeeds ?? 0) > 0 || (before.nightFeeds ?? 0) > 0;
 
   return (
     <div className="diary-layout">
@@ -122,15 +119,8 @@ export function SleepDiary() {
               <tr><td>Total sleep</td><td>{thisWeek.totalSleepMs != null ? fmtDur(thisWeek.totalSleepMs) : '—'}</td><td>{before.totalSleepMs != null ? fmtDur(before.totalSleepMs) : '—'}</td></tr>
               <tr><td>Night sleep</td><td>{thisWeek.nightTotalMs != null ? fmtDur(thisWeek.nightTotalMs) : '—'}</td><td>{before.nightTotalMs != null ? fmtDur(before.nightTotalMs) : '—'}</td></tr>
               <tr><td>Naps</td><td>{thisWeek.napTotalMs != null ? fmtDur(thisWeek.napTotalMs) : '—'}</td><td>{before.napTotalMs != null ? fmtDur(before.napTotalMs) : '—'}</td></tr>
-              {showStretches && (<>
-                <tr><td>First stretch</td><td>{thisWeek.firstStretchMs != null ? fmtDur(thisWeek.firstStretchMs) : '—'}</td><td>{before.firstStretchMs != null ? fmtDur(before.firstStretchMs) : '—'}</td></tr>
-                <tr><td>Longest stretch</td><td>{thisWeek.longestMs != null ? fmtDur(thisWeek.longestMs) : '—'}</td><td>{before.longestMs != null ? fmtDur(before.longestMs) : '—'}</td></tr>
-              </>)}
               <tr><td>Bedtime</td><td>{thisWeek.bedtimeMin != null ? fmtEveningMinutes(thisWeek.bedtimeMin) : '—'}</td><td>{before.bedtimeMin != null ? fmtEveningMinutes(before.bedtimeMin) : '—'}</td></tr>
               <tr><td>Wake time</td><td>{thisWeek.wakeMin != null ? fmtEveningMinutes(thisWeek.wakeMin) : '—'}</td><td>{before.wakeMin != null ? fmtEveningMinutes(before.wakeMin) : '—'}</td></tr>
-              {showNightFeeds && (
-                <tr><td>Night feeds</td><td>{thisWeek.nightFeeds != null ? thisWeek.nightFeeds.toFixed(1) : '—'}</td><td>{before.nightFeeds != null ? before.nightFeeds.toFixed(1) : '—'}</td></tr>
-              )}
             </tbody>
           </table>
         </div>
