@@ -2,7 +2,7 @@ import { useRef, useState, type TouchEvent } from 'react';
 import type { Entry } from '../types';
 import { useStore } from '../data/store';
 import { useUI } from '../ui';
-import { describe } from '../lib/describe';
+import { describeEntry } from '../lib/describe';
 import { Icon } from './Icon';
 import { fmtTime } from '../lib/time';
 
@@ -54,6 +54,8 @@ export function EntryRow({ e }: { e: Entry }) {
   };
   const offset = dragging ? dx : open ? -REVEAL : 0;
   const swiping = dragging || open;
+  const { head, sub } = describeEntry(e);
+  const subLine = [sub, e.notes].filter(Boolean).join(' · ');
 
   return (
     <div className={`swipe${swiping ? ' swiping' : ''}`}>
@@ -65,12 +67,14 @@ export function EntryRow({ e }: { e: Entry }) {
         onClick={onClick}
       >
         <span className={`ico t-${e.type}`}><Icon name={e.type} /></span>
-        <span className="time mono">{fmtTime(e.at)}</span>
         <span className="desc">
-          <div>{describe(e)}</div>
-          {e.notes && <div className="notes">{e.notes}</div>}
+          <div className="entry-head ellipsis">{head}</div>
+          {subLine && <div className="notes">{subLine}</div>}
         </span>
-        {by && <span className="by">{by}</span>}
+        <span className="entry-meta">
+          <span className="time mono">{fmtTime(e.at)}</span>
+          {by && <span className="by">{by}</span>}
+        </span>
       </button>
     </div>
   );
