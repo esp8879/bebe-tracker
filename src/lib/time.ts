@@ -90,12 +90,8 @@ export function ageAt(dobMs: number, nowMs: number): { days: number; hours: numb
   const days = Math.floor(diff / 86_400_000);
   return { days, hours: Math.floor((diff - days * 86_400_000) / 3_600_000) };
 }
-/** "3d 6h old" (<14d), "3w 4d" (<2m), "3m 1w" (2m+). Uses calendar months in the household timezone. */
-export function fmtAge(dobMs: number, nowMs: number): string {
-  if (Number.isNaN(dobMs)) return '';
-  const { days, hours } = ageAt(dobMs, nowMs);
-  if (days < 14) return `${days}d ${hours}h old`;
-  const a = localParts(dobMs), b = localParts(nowMs);
+function fmtWeeksMonths(dobMs: number, day: string, days: number): string {
+  const a = localParts(dobMs), b = localParts(dayStartMs(day) + 12 * 3_600_000);
   let months = (b.y - a.y) * 12 + (b.m - a.m);
   if (b.d < a.d) months--;
   if (months < 2) {
@@ -106,12 +102,26 @@ export function fmtAge(dobMs: number, nowMs: number): string {
   const tm = ((a.m - 1 + months) % 12) + 1;
   const maxDay = new Date(Date.UTC(ty, tm, 0)).getUTCDate();
   const anchorDay = dayOf(fromNYLocal(ty, tm, Math.min(a.d, maxDay), 12, 0));
-  const extraDays = Math.max(0, Math.round((dayStartMs(dayOf(nowMs)) - dayStartMs(anchorDay)) / 86_400_000));
+  const extraDays = Math.max(0, Math.round((dayStartMs(day) - dayStartMs(anchorDay)) / 86_400_000));
   const extraWeeks = Math.floor(extraDays / 7);
   return extraWeeks > 0 ? `${months}m ${extraWeeks}w` : `${months}m`;
 }
+/** "3d 6h old" (<14d), "3w 4d" (<2m), "3m 1w" (2m+). Uses calendar months in the household timezone. */
+export function fmtAge(dobMs: number, nowMs: number): string {
+  if (Number.isNaN(dobMs)) return '';
+  const { days, hours } = ageAt(dobMs, nowMs);
+  if (days < 14) return `${days}d ${hours}h old`;
+  return fmtWeeksMonths(dobMs, dayOf(nowMs), days);
+}
 /** Age in whole days for a given calendar day (day 0 = day of birth). */
 export function ageDaysOnDay(dobMs: number, day: string): number { return Math.round((dayStartMs(day) - dayStartMs(dayOf(dobMs))) / 86_400_000); }
+/** Compact calendar-day age: "5d" (<14d), "3w 4d" (<2m), "3m 1w" (2m+). */
+export function fmtAgeOnDay(dobMs: number, day: string): string {
+  if (Number.isNaN(dobMs)) return '';
+  const days = Math.max(0, ageDaysOnDay(dobMs, day));
+  if (days < 14) return `${days}d`;
+  return fmtWeeksMonths(dobMs, day, days);
+}
 /** "in 2h 15m", "in 3 days", "now", "2h ago" — for appointments. */
 export function fmtRelative(ms: number, now: number): string {
   const diff = ms - now, abs = Math.abs(diff), min = Math.round(abs / 60_000);

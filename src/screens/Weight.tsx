@@ -1,7 +1,7 @@
 import { useStore } from '../data/store';
 import { useUI } from '../ui';
 import { WeightChart } from '../components/WeightChart';
-import { fmtDateTime, ageDaysOnDay, parseNYLocal } from '../lib/time';
+import { fmtDateTime, fmtAgeOnDay, parseNYLocal } from '../lib/time';
 import { fmtWeight, fmtWeightAlt, fmtPct, pctChange, fmtSignedG } from '../lib/units';
 import { WEIGHT_SOURCES } from '../types';
 import { Icon } from '../components/Icon';
@@ -35,7 +35,7 @@ export function Weight() {
                   <span className="ico"><Icon name="weight" /></span>
                   <span className="desc">
                     <div><b>{fmtWeight(w.grams)}</b> <span className="muted">· {fmtWeightAlt(w.grams)}</span></div>
-                    <div className="muted small">{fmtDateTime(w.at)} · day {ageDaysOnDay(dob, w.day)} · {WEIGHT_SOURCES.find((s) => s.value === w.source)?.label ?? w.source}</div>
+                    <div className="muted small">{fmtDateTime(w.at)} · {fmtAgeOnDay(dob, w.day)} · {WEIGHT_SOURCES.find((s) => s.value === w.source)?.label ?? w.source}</div>
                     {w.notes && <div className="notes">{w.notes}</div>}
                   </span>
                   <span className="mono small" style={{ textAlign: 'right' }}>

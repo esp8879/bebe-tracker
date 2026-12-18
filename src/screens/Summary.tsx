@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useStore } from '../data/store';
 import { summarize, activeEntries, bottleAvgOverDays } from '../lib/summary';
-import { ageDaysOnDay, parseNYLocal, fmtShortDay, dayOf, fmtDayRelative } from '../lib/time';
+import { fmtAgeOnDay, parseNYLocal, fmtShortDay, dayOf, fmtDayRelative } from '../lib/time';
 import { STOOL_COLORS, type EntryType } from '../types';
 import { EntryRow } from '../components/EntryRow';
 import { Chips, Seg } from '../components/common';
@@ -59,7 +59,7 @@ function DaysView() {
               return [
                 <tr key={d.day} className="day" onClick={() => setOpen(open === d.day ? null : d.day)}>
                   <td>{fmtShortDay(d.day)}</td>
-                  <td>{ageDaysOnDay(dob, d.day)}d</td>
+                  <td>{fmtAgeOnDay(dob, d.day)}</td>
                   <td>{d.bottles}</td>
                   <td>{d.bottle_ml ? volValue(d.bottle_ml) : '—'}</td>
                   <td>{d.formula_ml ? volValue(d.formula_ml) : '—'}</td>
