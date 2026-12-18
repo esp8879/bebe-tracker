@@ -59,6 +59,20 @@ function UpdateBar() {
   );
 }
 
+function BottomBand({ dep }: { dep: string }) {
+  const [covering, setCovering] = useState(false);
+  useEffect(() => {
+    const check = () => setCovering(window.scrollY + window.innerHeight < document.documentElement.scrollHeight - 2);
+    check();
+    const ro = new ResizeObserver(check);
+    ro.observe(document.body);
+    window.addEventListener('scroll', check, { passive: true });
+    window.addEventListener('resize', check);
+    return () => { ro.disconnect(); window.removeEventListener('scroll', check); window.removeEventListener('resize', check); };
+  }, [dep]);
+  return <div className={`bottom-band${covering ? ' covering' : ''}`} aria-hidden><div /></div>;
+}
+
 function Shell() {
   const [tab, setTab] = useState<Tab>('today');
   const [summaryMode, setSummaryMode] = useState<SummaryMode>('days');
@@ -94,8 +108,17 @@ function Shell() {
           ))}
         </div></div>
       )}
+      <BottomBand dep={`${tab}:${summaryMode}`} />
       <nav className="tabbar"><div>
-        {TABS.map((t) => <button key={t.id} className={tab === t.id ? 'on' : ''} onClick={() => setTab(t.id)}><span className="ico"><Icon name={t.id as IconName} size={22} filled={tab === t.id} /></span>{t.label}</button>)}
+        {TABS.map((t) => (
+          <button
+            key={t.id}
+            className={tab === t.id ? 'on' : ''}
+            onClick={() => (tab === t.id ? window.scrollTo({ top: 0, behavior: 'smooth' }) : setTab(t.id))}
+          >
+            <span className="ico"><Icon name={t.id as IconName} size={22} filled={tab === t.id} /></span>{t.label}
+          </button>
+        ))}
       </div></nav>
       <UpdateBar />
       <MarkedAwake />
