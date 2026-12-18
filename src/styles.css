@@ -122,6 +122,10 @@ textarea { min-height: 64px; resize: vertical; }
 .stat .v small { font-size: 12px; font-weight: 500; color: inherit; }
 .stat .k { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
+.avg-bar { display: flex; flex-direction: column; gap: 4px; }
+.avg-vals { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 14px; color: var(--muted); }
+.avg-vals span { white-space: nowrap; }
+
 .table-wrap { overflow-x: auto; margin: 0 -18px; padding: 0 18px; -webkit-overflow-scrolling: touch; }
 table.summary { border-collapse: collapse; font-size: 14px; white-space: nowrap; min-width: 100%; }
 table.summary th, table.summary td { padding: 10px 10px; text-align: right; border-bottom: 1px solid var(--line); }

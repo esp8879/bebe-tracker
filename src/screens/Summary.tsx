@@ -35,8 +35,13 @@ function DaysView() {
   return (
     <>
       {b7.days >= 2 && (
-        <div className="muted small mono">
-          7-day avg · {fmtMl(b7.mlPerDay, false)}/day · {b7.bottlesPerDay.toFixed(1)} bottles/day{sleep7 > 0 ? ` · ${fmtDur(sleep7)} sleep` : ''}
+        <div className="avg-bar">
+          <h3>7-day avg</h3>
+          <div className="avg-vals mono">
+            <span>{fmtMl(b7.mlPerDay, false)}/day</span>
+            <span>{b7.bottlesPerDay.toFixed(1)} bottles</span>
+            {sleep7 > 0 && <span>{fmtDur(sleep7)} sleep</span>}
+          </div>
         </div>
       )}
       <div className="card" style={{ padding: 0 }}>

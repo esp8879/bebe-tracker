@@ -50,7 +50,6 @@ export function Weight() {
               );
             })}
           </div>
-          <div className="muted small">Percent is versus birth weight. The smaller number is the change from the previous weigh-in.</div>
         </>
       )}
     </div>
