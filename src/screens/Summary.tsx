@@ -99,18 +99,27 @@ function DaysView() {
 }
 
 function EntriesView() {
-  const { entries } = useStore();
+  const { entries, olderLoaded, loadOlder } = useStore();
   const [filter, setFilter] = useState<EntryType | 'all'>('all');
+  const [showOlder, setShowOlder] = useState(false);
+  const cutoff = useMemo(() => Date.now() - 30 * 86_400_000, []);
   const today = dayOf(Date.now());
+  const visible = useMemo(
+    () => activeEntries(entries).filter((e) => showOlder || e.at >= cutoff),
+    [entries, showOlder, cutoff],
+  );
+  const present = useMemo(() => new Set(visible.map((e) => e.type)), [visible]);
+  const filters = useMemo(() => FILTERS.filter((f) => f.value === 'all' || present.has(f.value)), [present]);
+  const activeFilter = filter === 'all' || present.has(filter) ? filter : 'all';
   const days = useMemo(() => {
-    const list = activeEntries(entries).filter((e) => filter === 'all' || e.type === filter);
+    const list = visible.filter((e) => activeFilter === 'all' || e.type === activeFilter);
     const map = new Map<string, typeof list>();
     for (const e of list) { const arr = map.get(e.day) ?? []; arr.push(e); map.set(e.day, arr); }
     return [...map.entries()].sort((a, b) => (a[0] < b[0] ? 1 : -1));
-  }, [entries, filter]);
+  }, [visible, activeFilter]);
   return (
     <>
-      <Chips options={FILTERS} value={filter} onChange={setFilter} fill />
+      {filters.length > 2 && <Chips options={filters} value={activeFilter} onChange={setFilter} fill />}
       {days.length === 0 && <div className="card muted">Nothing logged yet.</div>}
       {days.map(([day, list]) => (
         <div key={day}>
@@ -120,6 +129,11 @@ function EntriesView() {
           </div>
         </div>
       ))}
+      {!showOlder && (!olderLoaded || entries.some((e) => !e.deleted_at && e.at < cutoff)) && (
+        <button className="btn ghost block" onClick={() => { setShowOlder(true); if (!olderLoaded) void loadOlder(); }}>
+          Show entries older than 30 days
+        </button>
+      )}
     </>
   );
 }
