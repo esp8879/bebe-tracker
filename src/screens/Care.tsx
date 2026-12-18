@@ -15,9 +15,9 @@ export function Care() {
       <div className="row">
         <h1>Care</h1>
         {careMode === 'weight' ? (
-          <button className="btn primary" onClick={() => openWeightEditor()}>{weights.length ? '+ Add' : '+ Birth weight'}</button>
+          <button className="head-act" onClick={() => openWeightEditor()}>{weights.length ? '+ Add' : '+ Birth weight'}</button>
         ) : (
-          <button className="btn primary" onClick={() => openApptEditor()}>+ Add</button>
+          <button className="head-act" onClick={() => openApptEditor()}>+ Add</button>
         )}
       </div>
       <Seg<CareMode>

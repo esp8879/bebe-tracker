@@ -55,6 +55,8 @@ h3 { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacin
 .btn.ghost { background: transparent; border-color: transparent; color: var(--accent); }
 .btn.xl { min-height: 64px; font-size: 20px; width: 100%; }
 .btn.block { width: 100%; }
+.head-act { flex-shrink: 0; border: 1px solid rgba(255, 154, 194, .30); background: rgba(255, 154, 194, .12); color: var(--accent); border-radius: 999px; padding: 7px 14px; min-height: 34px; font-size: 13.5px; font-weight: 600; line-height: 1.1; white-space: nowrap; display: inline-flex; align-items: center; }
+.head-act:active { background: rgba(255, 154, 194, .22); }
 .quick-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 
 .seg { display: flex; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 3px; gap: 2px; }
