@@ -11,7 +11,7 @@ import { MEDS, STOOL_COLORS, medLabel, allMeds, type Med } from '../types';
 import { volValue, volLabel, fmtMl, fmtWeight, fmtPct, pctChange } from '../lib/units';
 import { WeightChart } from '../components/WeightChart';
 import { NightsCard } from '../components/SleepDiary';
-import { placeTrail, openSleep, lastWake, napsOnDay, loggedNights, isSleepStale, todaySleepTile, nightsBack, DEFAULT_NIGHT_SLEEP, nextSleepTarget } from '../lib/sleep';
+import { placeTrail, openSleep, lastWake, napsOnDay, loggedNights, isSleepStale, todaySleepTile, nightsBack, DEFAULT_NIGHT_SLEEP, nextSleepTarget, sleepWakeTarget } from '../lib/sleep';
 import { Icon } from '../components/Icon';
 
 /** "2:04 PM", or "Mon 2:04 PM" when the saved data is from another day. */
@@ -66,6 +66,7 @@ export function Today() {
   const naps = sleepOn ? napsOnDay(entries, today) : 0;
   const stale = !!asleep && isSleepStale(asleep, now);
   const sleepTarget = sleepOn ? nextSleepTarget(entries, today, now, settings.wake_windows, sleepWin) : null;
+  const wakeTarget = sleepOn && asleep ? sleepWakeTarget(entries, asleep, settings.wake_windows, sleepWin) : null;
   // Once a few nights are logged, the Nights chart takes the weight card's place (weight is on its own tab).
   const showNights = sleepOn && loggedNights(entries, now, 14) >= 3;
   const stool = s.last_stool ? STOOL_COLORS.find((c) => c.value === s.last_stool) : undefined;
@@ -90,13 +91,7 @@ export function Today() {
   const calmNightFeed = !!asleep?.night && !!feed && (feed.status !== 'ok' || !!feed.schedule);
   const feedLine = !feed ? 'No feeds logged yet'
     : calmNightFeed || feed.status === 'done' || feed.status === 'overnight' ? `Last feed ${ago(now - feed.lastAt)} ago`
-    : feed.schedule?.phase === 'first' ? 'Feed 1 due'
-    : feed.morningWakeAt ? 'Feed due'
-    : feed.schedule ? (
-      feed.status === 'ok' ? `Feed ${feed.schedule.nextNum} in ${fmtDur(feed.remainingMs)}`
-      : feed.status === 'due' ? `Feed ${feed.schedule.nextNum} due · ${fmtDur(-feed.remainingMs)} ago`
-      : `Feed ${feed.schedule.nextNum} overdue · ${fmtDur(-feed.remainingMs)}`
-    )
+    : feed.schedule?.phase === 'first' || feed.morningWakeAt ? 'Feed due'
     : feed.status === 'ok' ? `Feed in ${fmtDur(feed.remainingMs)}`
     : feed.status === 'due' ? `Feed due · ${fmtDur(-feed.remainingMs)} ago`
     : `Feed overdue · ${fmtDur(-feed.remainingMs)}`;
@@ -158,7 +153,7 @@ export function Today() {
               {asleep ? <span className={stale ? 'amber' : ''}>{stale ? `Still asleep? ${ago(now - asleep.at)}` : `Asleep ${fmtDur(now - asleep.at)}`}</span>
                 : woke ? <span className={sleepTarget?.past ? 'amber' : ''}>Awake {fmtDur(now - woke)}</span>
                 : <span className="muted">No sleep logged yet</span>}
-              <span className="sub">{asleep ? (stale ? 'Tap to fix the times' : `Since ${fmtTime(asleep.at)} · ${asleep.night ? 'night' : 'nap'}${placeTrail(asleep) ? ` · ${placeTrail(asleep)}` : ''}`)
+              <span className="sub">{asleep ? (stale ? 'Tap to fix the times' : wakeTarget ? `Since ${fmtTime(asleep.at)} · wake ~${fmtTime(wakeTarget.targetAt)}${placeTrail(asleep) ? ` · ${placeTrail(asleep)}` : ''}` : `Since ${fmtTime(asleep.at)} · ${asleep.night ? 'night' : 'nap'}${placeTrail(asleep) ? ` · ${placeTrail(asleep)}` : ''}`)
                 : woke ? (sleepTarget ? `Woke ${fmtTime(woke)} · ${sleepTarget.label} ~${fmtTime(sleepTarget.targetAt)}` : `Woke ${fmtTime(woke)} · ${naps} ${naps === 1 ? 'nap' : 'naps'} today`)
                 : 'Tap Sleep when she falls asleep'}</span>
             </span>
@@ -342,7 +337,9 @@ export function Today() {
         if (sleepOn) glance.push(asleep
           ? stale
             ? { k: 'sleep', state: 'asleep', filled: true, head: `Still asleep? ${ago(now - asleep.at)}`, cls: 'amber', sub: `Asleep since ${fmtTime(asleep.at)} · tap to fix` }
-            : { k: 'sleep', state: 'asleep', filled: true, head: `Asleep ${fmtDur(now - asleep.at)}`, sub: `Asleep since ${fmtTime(asleep.at)} · ${asleep.night ? 'night' : 'nap'}` }
+            : wakeTarget
+              ? { k: 'sleep', state: 'asleep', filled: true, head: `Asleep ${fmtDur(now - asleep.at)}`, sub: <><span className="next">Wake ~{fmtTime(wakeTarget.targetAt)}</span> · since {fmtTime(asleep.at)}</> }
+              : { k: 'sleep', state: 'asleep', filled: true, head: `Asleep ${fmtDur(now - asleep.at)}`, sub: `Asleep since ${fmtTime(asleep.at)} · ${asleep.night ? 'night' : 'nap'}` }
           : woke ? (sleepTarget
             ? { k: 'sleep', state: 'awake', head: `Awake ${fmtDur(now - woke)}`, cls: sleepTarget.past ? 'amber' : '', sub: <><span className="next">{sleepTarget.label} ~{fmtTime(sleepTarget.targetAt)}</span> · woke {fmtTime(woke)}</> }
             : { k: 'sleep', state: 'awake', head: `Awake ${fmtDur(now - woke)}`, sub: `Woke ${fmtTime(woke)}` })

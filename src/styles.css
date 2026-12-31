@@ -154,6 +154,9 @@ table.summary td.expand { padding: 0; text-align: left; white-space: normal; }
 .overlay .card { width: 100%; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-card); padding: 16px; }
 .link-box { word-break: break-all; font-size: 13px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-ctl); padding: 10px; font-family: ui-monospace, Menlo, monospace; }
 .med-grid { display: grid; grid-template-columns: 1fr 110px; gap: 8px 12px; align-items: center; }
+.ww-grid { display: grid; grid-template-columns: 1fr 88px 88px; gap: 8px 8px; align-items: center; }
+.ww-grid input { width: 100%; min-width: 0; }
+.ww-head { font-size: 12px; font-weight: 600; color: var(--muted); }
 
 /* Today: calm hairline layout + inline action pills on phones (Dock on iPad landscape) */
 .screen.today { padding-top: calc(env(safe-area-inset-top) + 30px); padding-bottom: calc(var(--tab-bottom) + var(--tab-h) + 12px); gap: 0; }

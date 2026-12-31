@@ -32,6 +32,12 @@ function MedInterval({ label, minutes, onSave, step = '0.5' }: { label: string; 
   );
 }
 
+function MinutesInput({ minutes, onSave }: { minutes: number | undefined; onSave: (val: string) => void }) {
+  const initial = minutes ? String(minutes) : '';
+  const [v, setV] = useState(initial);
+  return <div className="inline"><input type="number" inputMode="numeric" step="5" placeholder="min" value={v} onChange={(e) => setV(e.target.value)} onBlur={() => v !== initial && onSave(v)} /></div>;
+}
+
 /** "21:00" shifted by `deltaMin`, as "8:30 PM". */
 function fmtClock(hhmm: string, deltaMin: number): string {
   const [h, m] = hhmm.split(':').map(Number);
@@ -71,13 +77,22 @@ export function Settings() {
     const prev = ww.minutes ?? [];
     const oldBed = prev[ww.naps_per_day] ?? null;
     const next = Array.from({ length: naps + 1 }, (_, i) => (i === naps ? oldBed : (prev[i] ?? null)));
-    void saveSettings({ wake_windows: { ...ww, naps_per_day: naps, minutes: next } });
+    const prevNaps = ww.nap_minutes ?? [];
+    const nextNaps = Array.from({ length: naps }, (_, i) => prevNaps[i] ?? null);
+    void saveSettings({ wake_windows: { ...ww, naps_per_day: naps, minutes: next, nap_minutes: nextNaps } });
   };
   const setWakeWindow = (idx: number, hours: string) => {
     const h = parseFloat(hours);
     const next = Array.from({ length: ww.naps_per_day + 1 }, (_, i) => ww.minutes[i] ?? null);
     next[idx] = !hours || isNaN(h) || h <= 0 ? null : Math.round(h * 60);
     void saveSettings({ wake_windows: { ...ww, minutes: next } });
+  };
+  const setNapLength = (idx: number, mins: string) => {
+    const m = parseInt(mins, 10);
+    const prev = ww.nap_minutes ?? [];
+    const next = Array.from({ length: ww.naps_per_day }, (_, i) => prev[i] ?? null);
+    next[idx] = !mins || isNaN(m) || m <= 0 ? null : m;
+    void saveSettings({ wake_windows: { ...ww, nap_minutes: next } });
   };
 
   const setInterval_ = (med: string, hours: string) => {
@@ -284,18 +299,33 @@ export function Settings() {
                 <Field label="Naps per day">
                   <Seg<string> options={[{ value: '2', label: '2' }, { value: '3', label: '3' }, { value: '4', label: '4' }, { value: '5', label: '5' }]} value={String(ww.naps_per_day)} onChange={(v) => resizeWakeWindows(Number(v))} />
                 </Field>
-                <div className="med-grid">
+                <div className="ww-grid">
+                  <div className="ww-head" />
+                  <div className="ww-head">Awake (hrs)</div>
+                  <div className="ww-head">Nap (min)</div>
                   {Array.from({ length: ww.naps_per_day + 1 }, (_, i) => (
-                    <MedInterval
-                      key={`ww-${ww.naps_per_day}-${i}-${ww.minutes[i] ?? ''}`}
-                      label={i < ww.naps_per_day ? `Before Nap ${i + 1}` : 'Before bedtime'}
-                      minutes={ww.minutes[i] ?? undefined}
-                      step="0.25"
-                      onSave={(h) => setWakeWindow(i, h)}
-                    />
+                    <div key={`ww-row-${ww.naps_per_day}-${i}`} style={{ display: 'contents' }}>
+                      <div>{i < ww.naps_per_day ? `Nap ${i + 1}` : 'Bedtime'}</div>
+                      <MedInterval
+                        key={`ww-${ww.naps_per_day}-${i}-${ww.minutes[i] ?? ''}`}
+                        label=""
+                        minutes={ww.minutes[i] ?? undefined}
+                        step="0.25"
+                        onSave={(h) => setWakeWindow(i, h)}
+                      />
+                      {i < ww.naps_per_day ? (
+                        <MinutesInput
+                          key={`naplen-${ww.naps_per_day}-${i}-${ww.nap_minutes?.[i] ?? ''}`}
+                          minutes={ww.nap_minutes?.[i] ?? undefined}
+                          onSave={(m) => setNapLength(i, m)}
+                        />
+                      ) : (
+                        <div className="muted small">{fmtClock(sleepWin.end, 0)}</div>
+                      )}
+                    </div>
                   ))}
                 </div>
-                <div className="muted small">Hours awake before each nap and bedtime. Leave a row blank to reuse the one above; split naps under 20 min apart count as one.</div>
+                <div className="muted small">Hours awake before each nap and optional nap lengths (blank reuses the row above). Night sleep uses your "until" time ({fmtClock(sleepWin.end, 0)}). Split naps under 20 min apart count as one.</div>
               </>
             )}
             <Field label="Marked Awake card when she wakes">

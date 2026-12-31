@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { Entry, Sleep } from '../types';
 import { fromNYLocal, setTimezone } from './time';
-import { openSleep, lastWake, nightKey, sleepMsOnDay, napMsOnDay, napsOnDay, nightStats, latestNightKey, isBedtime, isNightSleepAt, isSleepStale, todaySleepTile, nightForToday, lastCompletedNight, currentNight, nightsBack, nightFeeds, avgEveningMinutes, fmtEveningMinutes, weekSummary, loggedNights, placeNow, placeTrail, defaultPlace, placeSegments, longestOnDay, coalescedNapCount, nextSleepTarget } from './sleep';
+import { openSleep, lastWake, nightKey, sleepMsOnDay, napMsOnDay, napsOnDay, nightStats, latestNightKey, isBedtime, isNightSleepAt, isSleepStale, todaySleepTile, nightForToday, lastCompletedNight, currentNight, nightsBack, nightFeeds, avgEveningMinutes, fmtEveningMinutes, weekSummary, loggedNights, placeNow, placeTrail, defaultPlace, placeSegments, longestOnDay, coalescedNapCount, nextSleepTarget, sleepWakeTarget } from './sleep';
 
 setTimezone('America/New_York');
 const H = 3_600_000, M = 60_000;
@@ -207,5 +207,44 @@ describe('coalescedNapCount and nextSleepTarget (wake windows)', () => {
     const list = [sleep(at(20, 19, 30), at(21, 7, 0), true), sleep(at(21, 9, 0), at(21, 10, 0), false)];
     const t = nextSleepTarget(list, '2026-10-21', at(21, 10, 30), flat)!;
     expect(t).toMatchObject({ label: 'Nap 2', targetAt: at(21, 12, 0), windowMin: 120 });
+  });
+});
+
+describe('sleepWakeTarget (target wake time while asleep)', () => {
+  const ww = { enabled: true, naps_per_day: 4, minutes: [90, 105, 105, 120, 135], nap_minutes: [55, 65, 40, 35] };
+
+  it('projects nap wake time per nap index, subtracts prior sleep on rescued naps, and clamps overflow naps', () => {
+    const nap1 = sleep(at(21, 8, 45), null, false) as Sleep;
+    expect(sleepWakeTarget([nap1], nap1, ww)).toEqual({ targetAt: at(21, 9, 40), night: false, napNum: 1 });
+
+    // Nap 2 rescued after 48m sleep + 5m wake -> 17m left of 65m target -> 2:18 PM
+    const nap2a = sleep(at(21, 13, 8), at(21, 13, 56), false);
+    const nap2b = sleep(at(21, 14, 1), null, false) as Sleep;
+    const rescuedList = [sleep(at(21, 8, 45), at(21, 9, 40), false), nap2a, nap2b];
+    expect(sleepWakeTarget(rescuedList, nap2b, ww)).toEqual({ targetAt: at(21, 14, 18), night: false, napNum: 2 });
+
+    // Overflow 5th catnap reuses Nap 4's 35m length
+    const nap5 = sleep(at(21, 17, 15), null, false) as Sleep;
+    const overflow = [
+      sleep(at(21, 8, 45), at(21, 9, 20), false),
+      sleep(at(21, 11, 0), at(21, 11, 35), false),
+      sleep(at(21, 13, 15), at(21, 13, 45), false),
+      sleep(at(21, 15, 25), at(21, 15, 55), false),
+      nap5,
+    ];
+    expect(sleepWakeTarget(overflow, nap5, ww)).toEqual({ targetAt: at(21, 17, 50), night: false, napNum: 5 });
+  });
+
+  it('uses night_sleep.end for active night sleep (both evening bedtime and post-midnight return)', () => {
+    const bed = sleep(at(20, 19, 30), null, true) as Sleep;
+    expect(sleepWakeTarget([bed], bed, ww, { start: '19:00', end: '07:15' })).toEqual({ targetAt: at(21, 7, 15), night: true, napNum: null });
+
+    const postMid = sleep(at(21, 4, 30), null, true) as Sleep;
+    expect(sleepWakeTarget([postMid], postMid, ww, { start: '19:00', end: '07:15' })).toEqual({ targetAt: at(21, 7, 15), night: true, napNum: null });
+
+    // If wake windows are off or nap lengths are blank (for a nap), returns null
+    const nap = sleep(at(21, 8, 45), null, false) as Sleep;
+    expect(sleepWakeTarget([nap], nap, { ...ww, enabled: false })).toBeNull();
+    expect(sleepWakeTarget([nap], nap, { ...ww, nap_minutes: [null, null, null, null] })).toBeNull();
   });
 });

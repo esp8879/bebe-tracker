@@ -91,6 +91,8 @@ export interface WakeWindows {
   naps_per_day: number;
   /** Minutes awake before each nap and before bedtime (length `naps_per_day + 1`; null inherits previous). */
   minutes: (number | null)[];
+  /** Optional target nap length in minutes per nap (length `naps_per_day`; null inherits previous, all blank = off). */
+  nap_minutes?: (number | null)[];
 }
 
 export interface Settings {

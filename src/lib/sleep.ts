@@ -280,25 +280,32 @@ export function morningWakeInfo(entries: Entry[], today: string, now: number, wi
   return { floorMs, fallbackMs, wakeAt, firstWakeAt };
 }
 
+interface NapCluster { end: number; sleptMs: number }
+
+function napClustersOnDay(entries: Entry[], day: string): NapCluster[] {
+  const naps = sleepsOf(entries).filter(
+    (s) => !s.night && s.end_at != null && dayOf(s.at) === day && s.end_at - s.at >= MIN_NAP_MS,
+  );
+  const clusters: NapCluster[] = [];
+  for (const s of naps) {
+    const dur = s.end_at! - s.at;
+    const prev = clusters[clusters.length - 1];
+    if (!prev || s.at - prev.end > COALESCE_GAP_MS) {
+      clusters.push({ end: s.end_at!, sleptMs: dur });
+    } else {
+      prev.end = Math.max(prev.end, s.end_at!);
+      prev.sleptMs += dur;
+    }
+  }
+  return clusters;
+}
+
 /**
  * Completed daytime naps on `day` for wake-window indexing:
  * ignores micro-entries under 5 min and merges consecutive naps separated by ≤ 20 min (rescued/split naps).
  */
 export function coalescedNapCount(entries: Entry[], day: string): number {
-  const naps = sleepsOf(entries).filter(
-    (s) => !s.night && s.end_at != null && dayOf(s.at) === day && s.end_at - s.at >= MIN_NAP_MS,
-  );
-  let count = 0;
-  let clusterEnd = -Infinity;
-  for (const s of naps) {
-    if (count === 0 || s.at - clusterEnd > COALESCE_GAP_MS) {
-      count++;
-      clusterEnd = s.end_at!;
-    } else {
-      clusterEnd = Math.max(clusterEnd, s.end_at!);
-    }
-  }
-  return count;
+  return napClustersOnDay(entries, day).length;
 }
 
 function resolveWakeWindowMin(ww: WakeWindows, napCount: number): number | null {
@@ -311,6 +318,51 @@ function resolveWakeWindowMin(ww: WakeWindows, napCount: number): number | null 
     if (typeof v === 'number' && v > 0) return v;
   }
   return null;
+}
+
+function resolveNapLengthMin(ww: WakeWindows, napIdx: number): number | null {
+  const arr = ww.nap_minutes ?? [];
+  const idx = Math.min(napIdx, Math.max(0, ww.naps_per_day - 1));
+  for (let i = idx; i >= 0; i--) {
+    const v = arr[i];
+    if (typeof v === 'number' && v > 0) return v;
+  }
+  return null;
+}
+
+export interface WakeTarget {
+  targetAt: number;
+  night: boolean;
+  /** 1-based nap number for daytime naps, or null for night sleep. */
+  napNum: number | null;
+}
+
+/**
+ * Target wake-up time for an active sleep when wake windows are enabled:
+ * - Night sleep: uses the household's `night_sleep.end` on the morning after bedtime.
+ * - Daytime nap: uses `nap_minutes[napIdx]` (coalescing rescued naps within 20 min so prior sleep counts toward the target).
+ */
+export function sleepWakeTarget(
+  entries: Entry[],
+  asleep: Sleep | null,
+  ww?: WakeWindows,
+  nightWindow = DEFAULT_NIGHT_SLEEP,
+): WakeTarget | null {
+  if (!asleep || !ww?.enabled || ww.naps_per_day < 1) return null;
+  if (asleep.night) {
+    const wakeDay = addDays(nightKey(asleep.at), 1);
+    const targetAt = clockOnDay(wakeDay, nightWindow.end);
+    return targetAt > asleep.at ? { targetAt, night: true, napNum: null } : null;
+  }
+  const clusters = napClustersOnDay(entries, dayOf(asleep.at));
+  const last = clusters[clusters.length - 1];
+  const rescued = !!last && asleep.at - last.end <= COALESCE_GAP_MS;
+  const napIdx = rescued ? clusters.length - 1 : clusters.length;
+  const napMin = resolveNapLengthMin(ww, napIdx);
+  if (napMin == null) return null;
+  const priorMs = rescued ? last.sleptMs : 0;
+  const remainingMs = Math.max(0, napMin * M - priorMs);
+  return { targetAt: asleep.at + remainingMs, night: false, napNum: napIdx + 1 };
 }
 
 export interface SleepTarget {
