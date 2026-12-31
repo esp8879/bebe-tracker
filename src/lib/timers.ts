@@ -1,6 +1,6 @@
 import type { Entry, FeedSchedule, Med } from '../types';
 import { isActive } from './summary';
-import { clockOnDay, dayOf, isNightAt } from './time';
+import { ceilTo5Min, clockOnDay, dayOf, isNightAt, roundTo5Min } from './time';
 import { DEFAULT_NIGHT_SLEEP, morningWakeInfo, openSleep } from './sleep';
 
 export { isNightAt };
@@ -129,12 +129,15 @@ export function nextFeedDue(
 
     const remaining = total - done;
     const targetLastAt = clockOnDay(today, sched.last_feed_at);
-    const pacedMin = Math.round((targetLastAt - lastDayAt) / remaining / 60_000);
-    const pacedDueAt = lastDayAt + pacedMin * 60_000;
+    const rawPacedDueAt = lastDayAt + (targetLastAt - lastDayAt) / remaining;
     const minGap = sched.min_gap_min && sched.min_gap_min > 0 ? sched.min_gap_min : 0;
     const minDueAt = minGap > 0 ? lastDayAt + minGap * 60_000 : -Infinity;
-    const clamped = minGap > 0 && minDueAt > pacedDueAt;
-    const dueAt = clamped ? minDueAt : Math.max(lastDayAt, pacedDueAt);
+    const clamped = minGap > 0 && minDueAt > rawPacedDueAt;
+    const dueAt = clamped
+      ? ceilTo5Min(minDueAt)
+      : rawPacedDueAt <= lastDayAt
+        ? lastDayAt
+        : Math.max(lastDayAt, roundTo5Min(rawPacedDueAt));
     const intervalMin = Math.max(0, Math.round((dueAt - lastDayAt) / 60_000));
     const remainingMs = dueAt - now;
     const status: FeedStatus = remainingMs > 0 ? 'ok' : remainingMs > -30 * 60_000 ? 'due' : 'late';

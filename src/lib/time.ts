@@ -86,6 +86,12 @@ export function clockOnDay(day: string, hhmm: string): number {
   return fromLocal(y, m, d, Math.floor(min / 60), min % 60);
 }
 
+const FIVE_MIN = 5 * 60_000;
+/** Round an epoch timestamp to the nearest 5-minute mark. */
+export const roundTo5Min = (ms: number) => Math.round(ms / FIVE_MIN) * FIVE_MIN;
+/** Round an epoch timestamp up to the next 5-minute mark (preserves minimum-gap floors). */
+export const ceilTo5Min = (ms: number) => Math.ceil(ms / FIVE_MIN) * FIVE_MIN;
+
 export const fmtTime = (ms: number) => F().time.format(new Date(ms));
 export const fmtDay = (day: string) => F().day.format(new Date(dayStartMs(day) + 12 * 3_600_000));
 export const fmtShortDay = (day: string) => F().shortDay.format(new Date(dayStartMs(day) + 12 * 3_600_000));

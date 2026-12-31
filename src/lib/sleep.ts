@@ -1,6 +1,6 @@
 import type { Entry, Sleep, SleepPlace, SleepStop, WakeWindows } from '../types';
 import { isActive } from './summary';
-import { addDays, clockOnDay, dayOf, fromLocal, isNightAt, localParts } from './time';
+import { addDays, clockOnDay, dayOf, fromLocal, isNightAt, localParts, roundTo5Min } from './time';
 
 const H = 3_600_000;
 const M = 60_000;
@@ -351,7 +351,7 @@ export function sleepWakeTarget(
   if (!asleep || !ww?.enabled || ww.naps_per_day < 1) return null;
   if (asleep.night) {
     const wakeDay = addDays(nightKey(asleep.at), 1);
-    const targetAt = clockOnDay(wakeDay, nightWindow.end);
+    const targetAt = roundTo5Min(clockOnDay(wakeDay, nightWindow.end));
     return targetAt > asleep.at ? { targetAt, night: true, napNum: null } : null;
   }
   const clusters = napClustersOnDay(entries, dayOf(asleep.at));
@@ -362,7 +362,7 @@ export function sleepWakeTarget(
   if (napMin == null) return null;
   const priorMs = rescued ? last.sleptMs : 0;
   const remainingMs = Math.max(0, napMin * M - priorMs);
-  return { targetAt: asleep.at + remainingMs, night: false, napNum: napIdx + 1 };
+  return { targetAt: roundTo5Min(asleep.at + remainingMs), night: false, napNum: napIdx + 1 };
 }
 
 export interface SleepTarget {
@@ -403,7 +403,7 @@ export function nextSleepTarget(
   if (napCount === 0 && woke < mw.floorMs) return null;
   const windowMin = resolveWakeWindowMin(ww, napCount);
   if (windowMin == null) return null;
-  const targetAt = woke + windowMin * M;
+  const targetAt = roundTo5Min(woke + windowMin * M);
   const remainingMs = targetAt - now;
   const label = napCount < ww.naps_per_day ? `Nap ${napCount + 1}` : 'Bedtime';
   return {

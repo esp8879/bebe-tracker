@@ -165,6 +165,10 @@ describe('coalescedNapCount and nextSleepTarget (wake windows)', () => {
 
   it('projects Nap 1..N, wind-down 15m flip, amber past window, and Bedtime on overflow naps', () => {
     const base = [sleep(at(20, 19, 30), at(21, 7, 15), true)];
+    // Morning wake 7:13 AM -> raw 8:43 AM rounds to nearest 5 min: 8:45 AM
+    const offMin = [sleep(at(20, 19, 30), at(21, 7, 13), true)];
+    expect(nextSleepTarget(offMin, '2026-10-21', at(21, 8, 0), ww)!.targetAt).toBe(at(21, 8, 45));
+
     // Morning wake 7:15 AM -> Nap 1 target 8:45 AM; at 8:00 AM not in wind-down
     const n1 = nextSleepTarget(base, '2026-10-21', at(21, 8, 0), ww)!;
     expect(n1).toMatchObject({ label: 'Nap 1', targetAt: at(21, 8, 45), past: false, windDown: false });
@@ -217,11 +221,11 @@ describe('sleepWakeTarget (target wake time while asleep)', () => {
     const nap1 = sleep(at(21, 8, 45), null, false) as Sleep;
     expect(sleepWakeTarget([nap1], nap1, ww)).toEqual({ targetAt: at(21, 9, 40), night: false, napNum: 1 });
 
-    // Nap 2 rescued after 48m sleep + 5m wake -> 17m left of 65m target -> 2:18 PM
+    // Nap 2 rescued after 48m sleep + 5m wake -> 17m left of 65m target (2:18 PM) -> rounded to 2:20 PM
     const nap2a = sleep(at(21, 13, 8), at(21, 13, 56), false);
     const nap2b = sleep(at(21, 14, 1), null, false) as Sleep;
     const rescuedList = [sleep(at(21, 8, 45), at(21, 9, 40), false), nap2a, nap2b];
-    expect(sleepWakeTarget(rescuedList, nap2b, ww)).toEqual({ targetAt: at(21, 14, 18), night: false, napNum: 2 });
+    expect(sleepWakeTarget(rescuedList, nap2b, ww)).toEqual({ targetAt: at(21, 14, 20), night: false, napNum: 2 });
 
     // Overflow 5th catnap reuses Nap 4's 35m length
     const nap5 = sleep(at(21, 17, 15), null, false) as Sleep;

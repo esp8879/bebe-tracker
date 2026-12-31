@@ -149,10 +149,10 @@ describe('day schedule feed timer', () => {
     expect(wake.status).toBe('due');
     expect(wake.schedule).toEqual({ done: 0, total: 5, nextNum: 1, phase: 'first', clamped: false, wakeAt: at(21, 7, 15) });
 
-    // Feed 1 at 7:15 AM -> 11h35m / 4 = 2h54m -> 10:09 AM
+    // Feed 1 at 7:15 AM -> 11h35m / 4 = 2h53m45s (10:08:45 AM) -> rounded to nearest 5 min: 10:10 AM
     const after1 = nextFeedDue([...entries, feed(at(21, 7, 15))], 180, at(21, 8, 0), undefined, { schedule: sched, nightSleep })!;
     expect(after1.status).toBe('ok');
-    expect(after1.dueAt).toBe(at(21, 10, 9));
+    expect(after1.dueAt).toBe(at(21, 10, 10));
     expect(after1.schedule).toMatchObject({ done: 1, total: 5, nextNum: 2, phase: 'pacing', clamped: false });
 
     // Late Feed 2 at 10:35 AM -> remaining 8h15m / 3 = 2h45m -> 1:20 PM
@@ -209,9 +209,10 @@ describe('day schedule feed timer', () => {
     expect(pure.dueAt).toBe(at(21, 18, 50));
     expect(pure.schedule?.clamped).toBe(false);
 
-    // With 2.5h min gap: Feed 5 shifts to 7:45 PM and marks clamped
-    const guarded = nextFeedDue(entries, 180, at(21, 17, 20), undefined, { schedule: { ...sched, min_gap_min: 150 }, nightSleep })!;
-    expect(guarded.dueAt).toBe(at(21, 19, 45));
+    // With 2.5h min gap on a 5:17 PM feed -> raw 7:47 PM rounds UP to 7:50 PM (never undercuts min gap)
+    const late4 = [...entries.slice(0, -1), feed(at(21, 17, 17))];
+    const guarded = nextFeedDue(late4, 180, at(21, 17, 20), undefined, { schedule: { ...sched, min_gap_min: 150 }, nightSleep })!;
+    expect(guarded.dueAt).toBe(at(21, 19, 50));
     expect(guarded.schedule?.clamped).toBe(true);
   });
 
