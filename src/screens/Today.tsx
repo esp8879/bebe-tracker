@@ -100,8 +100,8 @@ export function Today() {
     : feed.schedule ? (
       feed.schedule.phase === 'overnight' ? `${fmtTime(feed.lastAt)} · overnight`
       : feed.schedule.phase === 'done' ? `${fmtTime(feed.lastAt)} · ${feed.schedule.done} of ${feed.schedule.total} today`
-      : feed.schedule.phase === 'first' ? `${feed.schedule.wakeAt ? `Woke ${fmtTime(feed.schedule.wakeAt)}` : `Last feed ${fmtTime(feed.lastAt)}`} · 0 of ${feed.schedule.total} today`
-      : `Last feed ${fmtTime(feed.lastAt)} · ${feed.schedule.done} of ${feed.schedule.total}${feed.schedule.clamped ? ' · min gap' : ' today'}`
+      : feed.schedule.phase === 'first' ? `${feed.schedule.wakeAt ? `Woke ${fmtTime(feed.schedule.wakeAt)}` : `Last ${fmtTime(feed.lastAt)}`} · 0 of ${feed.schedule.total} today`
+      : `Last ${fmtTime(feed.lastAt)} · ${feed.schedule.done} of ${feed.schedule.total}${feed.schedule.clamped ? ' · min gap' : ' today'}`
     )
     : feed.morningWakeAt ? `Woke ${fmtTime(feed.morningWakeAt)} · last feed ${fmtTime(feed.lastAt)}`
     : `Last feed ${fmtTime(feed.lastAt)}${nightOn ? ` · ${feed.night ? 'night' : 'day'}, ${fmtDur(feed.intervalMin * 60_000)}` : ''}`;
