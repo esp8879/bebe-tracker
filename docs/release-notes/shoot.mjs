@@ -95,7 +95,7 @@ await shoot(LIVE, `/h/${HID}`, 'today-diapers-off', [tap('.tabbar button:has-tex
 await shoot(LIVE, `/h/${HID}`, 'diapers-back-on', [...diaperSwitch('Tracking diapers'), tap('.tabbar button:has-text("Today")')]);
 // Night feed schedule (demo household only): switch it on, shoot Settings and Today, switch it back off
 const nightSwitch = (label) => [tap('.tabbar button:has-text("Settings")'), tap(`.card:has(h3:text-is("Feed timer")) .seg button:has-text("${label}")`), async (p) => { await p.waitForTimeout(800); }];
-await shoot(LIVE, `/h/${HID}`, 'settings-feed-timer', [...nightSwitch('Different at night'), async (p) => { const y = await p.evaluate(() => [...document.querySelectorAll('h3')].find((h) => h.textContent === 'Feed timer').getBoundingClientRect().top + window.scrollY - 12); await p.evaluate((y) => window.scrollTo(0, y), y); }]);
+await shoot(LIVE, `/h/${HID}`, 'settings-feed-timer', [...nightSwitch('Day & night'), async (p) => { const y = await p.evaluate(() => [...document.querySelectorAll('h3')].find((h) => h.textContent === 'Feed timer').getBoundingClientRect().top + window.scrollY - 12); await p.evaluate((y) => window.scrollTo(0, y), y); }]);
 await shoot(LIVE, `/h/${HID}`, 'today-night', [tap('.tabbar button:has-text("Today")')]);
 await shoot(LIVE, `/h/${HID}`, 'night-back-off', [...nightSwitch('Same all day'), tap('.tabbar button:has-text("Today")')]);
 // Marked Awake: from the in-memory demo, so nothing is saved

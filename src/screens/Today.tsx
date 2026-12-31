@@ -154,7 +154,7 @@ export function Today() {
                 : woke ? <span className={sleepTarget?.past ? 'amber' : ''}>Awake {fmtDur(now - woke)}</span>
                 : <span className="muted">No sleep logged yet</span>}
               <span className="sub">{asleep ? (stale ? 'Tap to fix the times' : wakeTarget ? `Since ${fmtTime(asleep.at)} · wake ~${fmtTime(wakeTarget.targetAt)}${placeTrail(asleep) ? ` · ${placeTrail(asleep)}` : ''}` : `Since ${fmtTime(asleep.at)} · ${asleep.night ? 'night' : 'nap'}${placeTrail(asleep) ? ` · ${placeTrail(asleep)}` : ''}`)
-                : woke ? (sleepTarget ? `Woke ${fmtTime(woke)} · ${sleepTarget.label} ~${fmtTime(sleepTarget.targetAt)}` : `Woke ${fmtTime(woke)} · ${naps} ${naps === 1 ? 'nap' : 'naps'} today`)
+                : woke ? (sleepTarget ? (sleepTarget.windDown ? `Woke ${fmtTime(woke)} · ${sleepTarget.label} ~${fmtTime(sleepTarget.targetAt)}` : `Woke ${fmtTime(woke)} · ${sleepTarget.label}`) : `Woke ${fmtTime(woke)} · ${naps} ${naps === 1 ? 'nap' : 'naps'} today`)
                 : 'Tap Sleep when she falls asleep'}</span>
             </span>
             {!asleep && sleepTarget && !sleepTarget.windDown

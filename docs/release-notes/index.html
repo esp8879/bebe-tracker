@@ -85,15 +85,15 @@
 
 <div class="wrap">
   <header>
-    <div class="eyebrow">Release notes · Sep 12 – Dec 17, 2026</div>
+    <div class="eyebrow">Release notes · Sep 12 – Dec 31, 2026</div>
     <svg class="mark" viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="110" fill="#12131a"/><circle cx="256" cy="256" r="172" fill="none" stroke="#ff9ac2" stroke-width="36"/><g transform="translate(124 124) scale(11)" fill="none" stroke="#ff9ac2" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10.25 5.5V4.5a1.75 1.75 0 0 1 3.5 0v1"/><rect x="8.75" y="5.5" width="6.5" height="2.75" rx="1"/><path d="M8.25 8.25h7.5v9.5a3 3 0 0 1-3 3h-1.5a3 3 0 0 1-3-3z"/><path d="M8.25 12h2.25M8.25 15h2.25"/></g></svg>
     <h1>bébé <span>tracker</span></h1>
     <p class="lede">A shared logbook for a newborn's feeds, diapers, pumping and mom's meds. Two phones, one live dataset, built for one-handed use at 3 am. This page follows how it changed over its first ten days.</p>
     <div class="facts">
-      <span><b>78</b> releases</span>
-      <span><b>96</b> days</span>
-      <span><b>5</b> tabs</span>
-      <span><b>51</b> automated tests</span>
+      <span><b>80</b> releases</span>
+      <span><b>110</b> days</span>
+      <span><b>4</b> tabs</span>
+      <span><b>64</b> automated tests</span>
       <span>Live at <a href="https://bebe.fyi">bebe.fyi</a></span>
     </div>
   </header>
@@ -742,6 +742,35 @@
           <li><b>Smarter sleep warnings and grown-up age format.</b> The "Still asleep?" check now triggers after 6 hours for naps and 16 hours for overnight sleep. Ages shift cleanly from days to weeks (`3w 4d`) to months and weeks (`3m 1w`).</li>
           <li><b>Sleep Diary upgrades.</b> Switch between Night (`6p–9a`) and a full 24-hour rhythm view, see nightly or daily totals on every row, tap any bar to edit that sleep, and compare `Total sleep`, `Night sleep`, `Naps`, `Bedtime`, and `Wake time` week over week (with stretches and night feeds shown when relevant) — laid out side-by-side on iPad.</li>
         </ul>
+      </div>
+    </article>
+    <article class="release">
+      <div class="stamp"><div class="ver">1.40</div><div class="when">Thu Dec 17</div></div>
+      <div class="body">
+        <h2>Floating pill bar and Care tab</h2>
+        <ul class="notes">
+          <li><b>Inline row actions on iPhone.</b> Logging actions moved onto the right edge of each Today row (`+ Feed`, `+ Sleep`, `+ Pump`, `+ Diaper`) above a compact floating bottom pill bar, while iPad keeps top header pills and the quick-log dock.</li>
+          <li><b>Weight and Appointments under Care.</b> Consolidated into one Care tab (four tabs total: Today, Summary, Care, Settings) with a compact header action pill and consistent age formatting across Today, Summary, and Weight.</li>
+          <li><b>Cleaner All entries.</b> Single-line 3-column rows, 30-day default history window, and filter chips limited to entry types present in the visible log.</li>
+        </ul>
+      </div>
+    </article>
+    <article class="release">
+      <div class="stamp"><div class="ver">1.41</div><div class="when">Thu Dec 31</div></div>
+      <div class="body">
+        <h2>Daytime feed pacing and wake windows</h2>
+        <ul class="notes">
+          <li><b>Day schedule feed pacing (opt-in).</b> A third mode in Settings → Feed timer (`Same all day` · `Day &amp; night` · `Day schedule`) spaces your chosen number of daytime feeds from morning wake to a target last-feed clock time. Remaining feeds auto-rebalance after late naps, an optional minimum gap prevents tight evening spacing (with a quiet `min gap` hint when active), and the card goes calm once all feeds for the day are logged or overnight before the morning floor (so 4 AM feeds and evening false starts never reset the day).</li>
+          <li><b>Calm morning wakes in every mode.</b> Even on rolling `Same all day` and `Day &amp; night` timers, tapping Woke up after a long night shows calm amber `Feed due` instead of a red 9+ hour overdue alert.</li>
+          <li><b>Wake windows and target wake-up times (opt-in).</b> Turn on Wake windows in Settings → Sleep to set hours awake and optional nap lengths per nap. While awake, Today keeps `Awake` first, labels the next `Nap N` or `Bedtime`, shows a target time pill that flips to `+ Sleep` 15 minutes before the window ends, and stays amber-only past the window. Split or rescued naps within 20 minutes coalesce into one nap, overflow catnaps stay on Bedtime, and while asleep (for naps or night sleep) the sub-line shows a neutral `wake ~…` estimate — mirrored in iPad Clock mode.</li>
+          <li><b>Cleaner 5-minute estimates.</b> Day schedule feed times and sleep nap, bedtime, and wake-up targets round to the nearest 5 minutes (rounding up when clamped by a minimum gap), while logged times, meds, and fixed intervals stay exact.</li>
+        </ul>
+        <div class="shots">
+          <figure class="phone"><div class="screen"><img src="shots/today-day-schedule.png" alt="Today screen with Day schedule feed pacing and wake-window Nap 2 target time pill." loading="lazy"></div><figcaption><b>Day schedule + wake windows</b>Paced feeds and next nap target, rounded to 5 min.</figcaption></figure>
+          <figure class="phone"><div class="screen"><img src="shots/today-asleep-wake.png" alt="Today screen while asleep for a nap showing a neutral target wake-up time." loading="lazy"></div><figcaption><b>While asleep</b>Neutral wake-up estimate right under Asleep.</figcaption></figure>
+          <figure class="phone"><div class="screen"><img src="shots/settings-day-schedule.png" alt="Settings Feed timer card set to Day schedule with 5 feeds, 6:50 PM target last feed, and 2.5h minimum gap." loading="lazy"></div><figcaption><b>Feed timer</b>Opt-in Day schedule alongside interval modes.</figcaption></figure>
+          <figure class="phone"><div class="screen"><img src="shots/settings-wake-windows.png" alt="Settings Sleep card with Wake windows turned on, showing awake hours and nap lengths per nap." loading="lazy"></div><figcaption><b>Wake windows</b>Awake hours and optional nap lengths per nap.</figcaption></figure>
+        </div>
       </div>
     </article>
   </section>
