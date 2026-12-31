@@ -1,20 +1,41 @@
-import type { Entry, Med } from '../types';
+import type { Entry, FeedSchedule, Med } from '../types';
 import { isActive } from './summary';
-import { localParts } from './time';
+import { clockOnDay, dayOf, isNightAt } from './time';
+import { DEFAULT_NIGHT_SLEEP, morningWakeInfo, openSleep } from './sleep';
+
+export { isNightAt };
 
 export interface NightFeeds { enabled: boolean; interval_min?: number; start: string; end: string }
-const toMin = (hhmm: string) => { const [h, m] = hhmm.split(':').map(Number); return (h % 24) * 60 + (m || 0); };
 
-/** True when the instant falls inside the night window (household-local clock; the window may wrap midnight). */
-export function isNightAt(ms: number, night: { start: string; end: string }): boolean {
-  const { hh, mm } = localParts(ms);
-  const t = hh * 60 + mm, s = toMin(night.start), e = toMin(night.end);
-  return s === e ? false : s < e ? t >= s && t < e : t >= s || t < e;
+export type FeedStatus = 'ok' | 'due' | 'late' | 'done' | 'overnight';
+
+export interface FeedScheduleInfo {
+  done: number;
+  total: number;
+  nextNum: number;
+  phase: 'first' | 'pacing' | 'done' | 'overnight';
+  /** True when the optional minimum gap pushed the next feed past the paced clock target. */
+  clamped: boolean;
+  wakeAt: number | null;
 }
 
-export type FeedStatus = 'ok' | 'due' | 'late';
+export interface FeedTimer {
+  lastAt: number;
+  dueAt: number;
+  remainingMs: number;
+  status: FeedStatus;
+  intervalMin: number;
+  night: boolean;
+  /** Set in interval modes when the last feed predates a completed morning wake (suppresses red overdue). */
+  morningWakeAt?: number | null;
+  schedule?: FeedScheduleInfo;
+}
 
-export interface FeedTimer { lastAt: number; dueAt: number; remainingMs: number; status: FeedStatus; intervalMin: number; night: boolean }
+export interface FeedTimerOptions {
+  schedule?: FeedSchedule;
+  nightSleep?: { start: string; end: string };
+  sleepEnabled?: boolean;
+}
 
 export function lastFeedAt(entries: Entry[]): number | null {
   let last: number | null = null;
@@ -22,19 +43,127 @@ export function lastFeedAt(entries: Entry[]): number | null {
   return last;
 }
 
+const WAKE_FEED_GRACE_MS = 15 * 60_000;
+
 /**
- * Amber at 0, red at +30 min. With a night schedule, the interval is picked by when the LAST feed
- * started: a 7:30 PM feed uses the day interval even if the next one lands after night begins.
+ * Amber at 0, red at +30 min.
+ * - Interval modes: with a night schedule, the interval is picked by when the LAST feed started.
+ *   After a completed morning wake (at or after `night_sleep.end - 2h`), an overdue pre-wake feed
+ *   shows calm amber "due" instead of red overdue.
+ * - Day schedule mode: resets at morning wake and paces `feeds_per_day` feeds toward `last_feed_at`,
+ *   respecting optional `min_gap_min` and going calm once all daytime feeds are logged.
  */
-export function nextFeedDue(entries: Entry[], dayIntervalMin: number, now: number, night?: NightFeeds): FeedTimer | null {
+export function nextFeedDue(
+  entries: Entry[],
+  dayIntervalMin: number,
+  now: number,
+  night?: NightFeeds,
+  opts?: FeedTimerOptions,
+): FeedTimer | null {
   const lastAt = lastFeedAt(entries);
   if (lastAt === null) return null;
+  const nightSleep = opts?.nightSleep ?? DEFAULT_NIGHT_SLEEP;
+  const sleepEnabled = opts?.sleepEnabled !== false;
+  const sched = opts?.schedule;
+
+  if (sched?.enabled && sched.feeds_per_day >= 1 && sched.last_feed_at) {
+    const today = dayOf(now);
+    const mw = morningWakeInfo(entries, today, now, nightSleep);
+    const wakeAt = sleepEnabled ? mw.wakeAt : null;
+    const firstWakeAt = sleepEnabled ? mw.firstWakeAt : null;
+    const total = Math.round(sched.feeds_per_day);
+
+    // Determine whether today's daytime feeding window has started.
+    let feedCountStart: number | null = null;
+    if (wakeAt !== null && firstWakeAt !== null) {
+      feedCountStart = Math.max(mw.floorMs, firstWakeAt - WAKE_FEED_GRACE_MS);
+    } else if (now >= mw.floorMs) {
+      const hasMorningFeed = entries.some((e) => e.type === 'feed' && isActive(e) && e.at >= mw.floorMs && e.at <= now + 60_000);
+      if (now >= mw.fallbackMs || hasMorningFeed) {
+        feedCountStart = mw.floorMs;
+      }
+    }
+
+    if (feedCountStart === null) {
+      return {
+        lastAt,
+        dueAt: mw.fallbackMs,
+        remainingMs: mw.fallbackMs - now,
+        status: 'overnight',
+        intervalMin: 0,
+        night: false,
+        schedule: { done: 0, total, nextNum: 1, phase: 'overnight', clamped: false, wakeAt: null },
+      };
+    }
+
+    const dayFeeds = entries
+      .filter((e) => e.type === 'feed' && isActive(e) && e.at >= feedCountStart && e.at <= now + 60_000)
+      .sort((a, b) => a.at - b.at);
+    const done = dayFeeds.length;
+
+    if (done === 0) {
+      const anchor = wakeAt ?? mw.fallbackMs;
+      return {
+        lastAt,
+        dueAt: anchor,
+        remainingMs: 0,
+        status: 'due',
+        intervalMin: 0,
+        night: false,
+        schedule: { done: 0, total, nextNum: 1, phase: 'first', clamped: false, wakeAt },
+      };
+    }
+
+    const lastDayAt = dayFeeds[done - 1].at;
+    if (done >= total) {
+      return {
+        lastAt: lastDayAt,
+        dueAt: lastDayAt,
+        remainingMs: 0,
+        status: 'done',
+        intervalMin: 0,
+        night: false,
+        schedule: { done, total, nextNum: total, phase: 'done', clamped: false, wakeAt },
+      };
+    }
+
+    const remaining = total - done;
+    const targetLastAt = clockOnDay(today, sched.last_feed_at);
+    const pacedMin = Math.round((targetLastAt - lastDayAt) / remaining / 60_000);
+    const pacedDueAt = lastDayAt + pacedMin * 60_000;
+    const minGap = sched.min_gap_min && sched.min_gap_min > 0 ? sched.min_gap_min : 0;
+    const minDueAt = minGap > 0 ? lastDayAt + minGap * 60_000 : -Infinity;
+    const clamped = minGap > 0 && minDueAt > pacedDueAt;
+    const dueAt = clamped ? minDueAt : Math.max(lastDayAt, pacedDueAt);
+    const intervalMin = Math.max(0, Math.round((dueAt - lastDayAt) / 60_000));
+    const remainingMs = dueAt - now;
+    const status: FeedStatus = remainingMs > 0 ? 'ok' : remainingMs > -30 * 60_000 ? 'due' : 'late';
+
+    return {
+      lastAt: lastDayAt,
+      dueAt,
+      remainingMs,
+      status,
+      intervalMin,
+      night: false,
+      schedule: { done, total, nextNum: done + 1, phase: 'pacing', clamped, wakeAt },
+    };
+  }
+
   const isNight = !!(night?.enabled && night.interval_min && night.interval_min > 0 && isNightAt(lastAt, night));
   const intervalMin = isNight ? night!.interval_min! : dayIntervalMin;
   const dueAt = lastAt + intervalMin * 60_000;
   const remainingMs = dueAt - now;
-  const status: FeedStatus = remainingMs > 0 ? 'ok' : remainingMs > -30 * 60_000 ? 'due' : 'late';
-  return { lastAt, dueAt, remainingMs, status, intervalMin, night: isNight };
+  let status: FeedStatus = remainingMs > 0 ? 'ok' : remainingMs > -30 * 60_000 ? 'due' : 'late';
+  let morningWakeAt: number | null = null;
+  if (sleepEnabled && status !== 'ok' && !openSleep(entries)?.night) {
+    const mw = morningWakeInfo(entries, dayOf(now), now, nightSleep);
+    if (mw.wakeAt !== null && lastAt < mw.wakeAt) {
+      status = 'due';
+      morningWakeAt = mw.wakeAt;
+    }
+  }
+  return { lastAt, dueAt, remainingMs, status, intervalMin, night: isNight, ...(morningWakeAt !== null ? { morningWakeAt } : {}) };
 }
 
 export interface MedTimer { med: Med; lastAt: number | null; okAt: number | null; remainingMs: number; ok: boolean }

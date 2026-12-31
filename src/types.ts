@@ -76,6 +76,23 @@ export type Entry = Feed | Diaper | Pump | MomMed | Sleep;
 export type EntryType = Entry['type'];
 export const ENTRY_TYPES: EntryType[] = ['feed', 'diaper', 'pump', 'mom_med', 'sleep'];
 
+export interface FeedSchedule {
+  enabled: boolean;
+  feeds_per_day: number;
+  /** Target clock time for the final daytime feed (household-local HH:MM, e.g. "18:50"). */
+  last_feed_at: string;
+  /** Optional minimum minutes between daytime feeds; blank = pure pacing toward `last_feed_at`. */
+  min_gap_min?: number;
+}
+
+export interface WakeWindows {
+  enabled: boolean;
+  /** Target naps per day (e.g. 2–5). */
+  naps_per_day: number;
+  /** Minutes awake before each nap and before bedtime (length `naps_per_day + 1`; null inherits previous). */
+  minutes: (number | null)[];
+}
+
 export interface Settings {
   baby_name: string;
   /** ISO local wall-clock time of birth in America/New_York, e.g. 2026-01-15T14:32 */
@@ -83,6 +100,8 @@ export interface Settings {
   feed_interval_min: number;
   /** Optional night schedule: a feed that STARTS between `start` and `end` (household-local HH:MM, may wrap midnight) uses `interval_min` instead of `feed_interval_min`. */
   night_feeds?: { enabled: boolean; interval_min?: number; start: string; end: string };
+  /** Optional daytime feed schedule: paces `feeds_per_day` feeds from morning wake to `last_feed_at`. */
+  feed_schedule?: FeedSchedule;
   med_intervals: Partial<Record<Med, number>>;
   /** Alternate Tylenol and Motrin: minimum minutes between any two doses of the pair. Off until set. */
   rotation: { enabled: boolean; stagger_min?: number };
@@ -102,6 +121,8 @@ export interface Settings {
   marked_awake?: boolean;
   /** A sleep that STARTS inside this household-local window counts as night sleep (may wrap midnight). Missing = 19:00–07:00. */
   night_sleep?: { start: string; end: string };
+  /** Optional wake windows for targeted nap and bedtime estimates on Today. Off by default. */
+  wake_windows?: WakeWindows;
   /** Today screen: project the next pump and dose from intervals, or just show when each last happened. */
   today_mode?: 'countdown' | 'last';
   /** Minutes between pumps; blank = the pump row shows the last pump only. */

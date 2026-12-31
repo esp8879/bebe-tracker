@@ -1,9 +1,13 @@
-import type { Entry, Sleep, SleepPlace, SleepStop } from '../types';
+import type { Entry, Sleep, SleepPlace, SleepStop, WakeWindows } from '../types';
 import { isActive } from './summary';
-import { dayOf, fromLocal, localParts } from './time';
-import { isNightAt } from './timers';
+import { addDays, clockOnDay, dayOf, fromLocal, isNightAt, localParts } from './time';
 
 const H = 3_600_000;
+const M = 60_000;
+const MIN_NAP_MS = 5 * M;
+const COALESCE_GAP_MS = 20 * M;
+/** Flip the Sleep card's right-side pill to "+ Sleep" this long before a wake window ends. */
+export const WIND_DOWN_MS = 15 * M;
 export const DEFAULT_NIGHT_SLEEP = { start: '19:00', end: '07:00' };
 
 /** Active sleeps, oldest first. */
@@ -243,4 +247,120 @@ export function placeSegments(s: Sleep, now: number): [number, number, SleepPlac
 /** The longest single sleep (nap or night) that started on this calendar day. A running sleep counts up to now. */
 export function longestOnDay(entries: Entry[], day: string, now: number): number {
   return sleepsOf(entries).filter((s) => dayOf(s.at) === day).reduce((m, s) => Math.max(m, sleepMs(s, now)), 0);
+}
+
+export interface MorningWakeInfo {
+  /** Earliest-morning floor (`night_sleep.end - 2h` on `today`). Wakes before this count as overnight, not morning. */
+  floorMs: number;
+  /** Fallback start of morning (`night_sleep.end` on `today`) when no night sleep wake was logged. */
+  fallbackMs: number;
+  /** Latest completed sleep from last night that ended at or after `floorMs` (null if none). */
+  wakeAt: number | null;
+  /** Earliest completed sleep from last night that ended at or after `floorMs` (null if none). */
+  firstWakeAt: number | null;
+}
+
+/**
+ * Morning wake anchor for `today`. Only completed sleeps belonging to last night (`nightKey === yesterday`)
+ * ending at or after `night_sleep.end - 2h` count — protecting against 4 AM night feeds and evening false starts.
+ */
+export function morningWakeInfo(entries: Entry[], today: string, now: number, window = DEFAULT_NIGHT_SLEEP): MorningWakeInfo {
+  const fallbackMs = clockOnDay(today, window.end);
+  const floorMs = fallbackMs - 2 * H;
+  const lastNight = addDays(today, -1);
+  let wakeAt: number | null = null;
+  let firstWakeAt: number | null = null;
+  for (const s of sleepsOf(entries)) {
+    if (!s.night || s.end_at == null) continue;
+    if (nightKey(s.at) !== lastNight) continue;
+    if (s.end_at < floorMs || s.end_at > now) continue;
+    if (firstWakeAt === null || s.end_at < firstWakeAt) firstWakeAt = s.end_at;
+    if (wakeAt === null || s.end_at > wakeAt) wakeAt = s.end_at;
+  }
+  return { floorMs, fallbackMs, wakeAt, firstWakeAt };
+}
+
+/**
+ * Completed daytime naps on `day` for wake-window indexing:
+ * ignores micro-entries under 5 min and merges consecutive naps separated by ≤ 20 min (rescued/split naps).
+ */
+export function coalescedNapCount(entries: Entry[], day: string): number {
+  const naps = sleepsOf(entries).filter(
+    (s) => !s.night && s.end_at != null && dayOf(s.at) === day && s.end_at - s.at >= MIN_NAP_MS,
+  );
+  let count = 0;
+  let clusterEnd = -Infinity;
+  for (const s of naps) {
+    if (count === 0 || s.at - clusterEnd > COALESCE_GAP_MS) {
+      count++;
+      clusterEnd = s.end_at!;
+    } else {
+      clusterEnd = Math.max(clusterEnd, s.end_at!);
+    }
+  }
+  return count;
+}
+
+function resolveWakeWindowMin(ww: WakeWindows, napCount: number): number | null {
+  const idx = Math.min(napCount, Math.max(0, ww.naps_per_day));
+  for (let i = idx; i >= 0; i--) {
+    const v = ww.minutes[i];
+    if (typeof v === 'number' && v > 0) return v;
+  }
+  for (const v of ww.minutes) {
+    if (typeof v === 'number' && v > 0) return v;
+  }
+  return null;
+}
+
+export interface SleepTarget {
+  /** "Nap 1" .. "Nap N" or "Bedtime". */
+  label: string;
+  targetAt: number;
+  windowMin: number;
+  remainingMs: number;
+  /** True once past the wake window (amber highlight only, never red). */
+  past: boolean;
+  /** True within 15 min of the target or past it (flips right-side time pill to "+ Sleep"). */
+  windDown: boolean;
+  /** Coalesced completed naps today used to pick the slot. */
+  napCount: number;
+}
+
+/** Next targeted nap or bedtime from `lastWake` + user-configured wake windows. Null while asleep, overnight, or unconfigured. */
+export function nextSleepTarget(
+  entries: Entry[],
+  today: string,
+  now: number,
+  ww?: WakeWindows,
+  nightWindow = DEFAULT_NIGHT_SLEEP,
+): SleepTarget | null {
+  if (!ww?.enabled || ww.naps_per_day < 1) return null;
+  if (openSleep(entries)) return null;
+  let last: Sleep | null = null;
+  for (const s of sleepsOf(entries)) {
+    if (s.end_at != null && (last === null || s.end_at > last.end_at!)) last = s;
+  }
+  if (!last || last.end_at == null) return null;
+  const woke = last.end_at;
+  // Evening false start: woke from tonight's night sleep, not a nap or morning wake.
+  if (last.night && nightKey(last.at) === today) return null;
+  const mw = morningWakeInfo(entries, today, now, nightWindow);
+  const napCount = coalescedNapCount(entries, today);
+  // Overnight waking before the morning floor with no daytime naps yet.
+  if (napCount === 0 && woke < mw.floorMs) return null;
+  const windowMin = resolveWakeWindowMin(ww, napCount);
+  if (windowMin == null) return null;
+  const targetAt = woke + windowMin * M;
+  const remainingMs = targetAt - now;
+  const label = napCount < ww.naps_per_day ? `Nap ${napCount + 1}` : 'Bedtime';
+  return {
+    label,
+    targetAt,
+    windowMin,
+    remainingMs,
+    past: remainingMs <= 0,
+    windDown: remainingMs <= WIND_DOWN_MS,
+    napCount,
+  };
 }

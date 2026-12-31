@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { Entry, Sleep } from '../types';
 import { fromNYLocal, setTimezone } from './time';
-import { openSleep, lastWake, nightKey, sleepMsOnDay, napMsOnDay, napsOnDay, nightStats, latestNightKey, isBedtime, isNightSleepAt, isSleepStale, todaySleepTile, nightForToday, lastCompletedNight, currentNight, nightsBack, nightFeeds, avgEveningMinutes, fmtEveningMinutes, weekSummary, loggedNights, placeNow, placeTrail, defaultPlace, placeSegments, longestOnDay } from './sleep';
+import { openSleep, lastWake, nightKey, sleepMsOnDay, napMsOnDay, napsOnDay, nightStats, latestNightKey, isBedtime, isNightSleepAt, isSleepStale, todaySleepTile, nightForToday, lastCompletedNight, currentNight, nightsBack, nightFeeds, avgEveningMinutes, fmtEveningMinutes, weekSummary, loggedNights, placeNow, placeTrail, defaultPlace, placeSegments, longestOnDay, coalescedNapCount, nextSleepTarget } from './sleep';
 
 setTimezone('America/New_York');
 const H = 3_600_000, M = 60_000;
@@ -146,5 +146,66 @@ describe('isSleepStale, napMsOnDay, todaySleepTile, and extended weekSummary', (
     expect(fmtEveningMinutes(w.wakeMin!)).toBe('7:00 AM');
     expect(w.napTotalMs).toBe(0.75 * H);
     expect(w.totalSleepMs).toBe(8 * H); // (4h on Oct 19 + 12h on Oct 20) / 2
+  });
+});
+
+describe('coalescedNapCount and nextSleepTarget (wake windows)', () => {
+  const ww = { enabled: true, naps_per_day: 4, minutes: [90, 105, 105, 120, 135] };
+
+  it('merges split/rescued naps within 20 min and ignores <5 min micro-entries', () => {
+    const list = [
+      sleep(at(21, 8, 0), at(21, 8, 3), false),        // 3m micro-entry -> ignored
+      sleep(at(21, 8, 45), at(21, 9, 20), false),      // Nap 1
+      sleep(at(21, 13, 8), at(21, 13, 56), false),     // Nap 2 part A
+      sleep(at(21, 14, 1), at(21, 15, 6), false),      // Nap 2 part B (5m gap -> coalesced)
+      sleep(at(21, 16, 45), at(21, 17, 20), false),    // Nap 3
+    ];
+    expect(coalescedNapCount(list, '2026-10-21')).toBe(3);
+  });
+
+  it('projects Nap 1..N, wind-down 15m flip, amber past window, and Bedtime on overflow naps', () => {
+    const base = [sleep(at(20, 19, 30), at(21, 7, 15), true)];
+    // Morning wake 7:15 AM -> Nap 1 target 8:45 AM; at 8:00 AM not in wind-down
+    const n1 = nextSleepTarget(base, '2026-10-21', at(21, 8, 0), ww)!;
+    expect(n1).toMatchObject({ label: 'Nap 1', targetAt: at(21, 8, 45), past: false, windDown: false });
+
+    // At 8:32 AM (13m before target): wind-down flips right-side slot to "+ Sleep"
+    const wd = nextSleepTarget(base, '2026-10-21', at(21, 8, 32), ww)!;
+    expect(wd.windDown).toBe(true);
+    expect(wd.past).toBe(false);
+
+    // At 8:50 AM: past target (amber)
+    const past = nextSleepTarget(base, '2026-10-21', at(21, 8, 50), ww)!;
+    expect(past.past).toBe(true);
+    expect(past.windDown).toBe(true);
+
+    // After 5 naps (overflow catnap past 4-nap target): still shows Bedtime with bedtime window, never Nap 6
+    const overflow = [
+      ...base,
+      sleep(at(21, 8, 45), at(21, 9, 20), false),
+      sleep(at(21, 11, 0), at(21, 11, 35), false),
+      sleep(at(21, 13, 15), at(21, 13, 45), false),
+      sleep(at(21, 15, 25), at(21, 15, 55), false),
+      sleep(at(21, 17, 15), at(21, 17, 40), false),
+    ];
+    const bed = nextSleepTarget(overflow, '2026-10-21', at(21, 18, 0), ww)!;
+    expect(bed).toMatchObject({ label: 'Bedtime', targetAt: at(21, 19, 55), windowMin: 135, napCount: 5 });
+  });
+
+  it('returns null while asleep, on 4 AM overnight wakes, on evening false starts, or when off', () => {
+    const off = { ...ww, enabled: false };
+    expect(nextSleepTarget([sleep(at(20, 19, 30), at(21, 7, 15), true)], '2026-10-21', at(21, 8, 0), off)).toBeNull();
+    expect(nextSleepTarget([sleep(at(20, 19, 30), null, true)], '2026-10-21', at(21, 8, 0), ww)).toBeNull();
+    // 4:03 AM wake (before 5:00 AM morning floor)
+    expect(nextSleepTarget([sleep(at(20, 19, 30), at(21, 4, 3), true)], '2026-10-21', at(21, 4, 10), ww)).toBeNull();
+    // Evening false start: woke from tonight's night sleep at 8:15 PM
+    expect(nextSleepTarget([sleep(at(21, 19, 30), at(21, 20, 15), true)], '2026-10-21', at(21, 20, 20), ww)).toBeNull();
+  });
+
+  it('inherits the previous non-null wake window when slots are left blank', () => {
+    const flat = { enabled: true, naps_per_day: 3, minutes: [120, null, null, null] };
+    const list = [sleep(at(20, 19, 30), at(21, 7, 0), true), sleep(at(21, 9, 0), at(21, 10, 0), false)];
+    const t = nextSleepTarget(list, '2026-10-21', at(21, 10, 30), flat)!;
+    expect(t).toMatchObject({ label: 'Nap 2', targetAt: at(21, 12, 0), windowMin: 120 });
   });
 });

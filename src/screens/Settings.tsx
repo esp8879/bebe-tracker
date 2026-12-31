@@ -21,13 +21,13 @@ function TextSetting({ label, value, onSave, type = 'text', inputMode }: { label
   );
 }
 
-function MedInterval({ label, minutes, onSave }: { label: string; minutes: number | undefined; onSave: (hours: string) => void }) {
-  const initial = minutes ? String(Math.round((minutes / 60) * 10) / 10) : '';
+function MedInterval({ label, minutes, onSave, step = '0.5' }: { label: string; minutes: number | undefined; onSave: (hours: string) => void; step?: string }) {
+  const initial = minutes ? String(Math.round((minutes / 60) * 100) / 100) : '';
   const [v, setV] = useState(initial);
   return (
     <>
       {label && <div>{label}</div>}
-      <div className="inline"><input type="number" inputMode="decimal" step="0.5" placeholder="hrs" value={v} onChange={(e) => setV(e.target.value)} onBlur={() => v !== initial && onSave(v)} /></div>
+      <div className="inline"><input type="number" inputMode="decimal" step={step} placeholder="hrs" value={v} onChange={(e) => setV(e.target.value)} onBlur={() => v !== initial && onSave(v)} /></div>
     </>
   );
 }
@@ -59,10 +59,26 @@ export function Settings() {
   const url = shareUrl(hid);
   const tz = settings.tz ?? getTimezone();
   const night = settings.night_feeds ?? { enabled: false, start: '21:00', end: '06:00' };
+  const sched = settings.feed_schedule ?? { enabled: false, feeds_per_day: 5, last_feed_at: '18:50' };
+  const feedMode: 'same' | 'night' | 'schedule' = sched.enabled ? 'schedule' : night.enabled ? 'night' : 'same';
   const sleepWin = settings.night_sleep ?? DEFAULT_NIGHT_SLEEP;
+  const ww = settings.wake_windows ?? { enabled: false, naps_per_day: 4, minutes: [null, null, null, null, null] };
   const units = settings.units ?? { volume: 'ml', weight: 'lb' };
   const custom = settings.custom_meds ?? [];
   const meds = allMeds(custom).filter((m) => m.value !== 'other');
+
+  const resizeWakeWindows = (naps: number) => {
+    const prev = ww.minutes ?? [];
+    const oldBed = prev[ww.naps_per_day] ?? null;
+    const next = Array.from({ length: naps + 1 }, (_, i) => (i === naps ? oldBed : (prev[i] ?? null)));
+    void saveSettings({ wake_windows: { ...ww, naps_per_day: naps, minutes: next } });
+  };
+  const setWakeWindow = (idx: number, hours: string) => {
+    const h = parseFloat(hours);
+    const next = Array.from({ length: ww.naps_per_day + 1 }, (_, i) => ww.minutes[i] ?? null);
+    next[idx] = !hours || isNaN(h) || h <= 0 ? null : Math.round(h * 60);
+    void saveSettings({ wake_windows: { ...ww, minutes: next } });
+  };
 
   const setInterval_ = (med: string, hours: string) => {
     const mi = { ...settings.med_intervals };
@@ -189,19 +205,39 @@ export function Settings() {
 
       <div className="card">
         <h3>Feed timer</h3>
-        <MedInterval key={`feed-${settings.feed_interval_min}`} label="Hours between feeds" minutes={settings.feed_interval_min} onSave={(h) => { const n = parseFloat(h); if (h && !isNaN(n) && n > 0) void saveSettings({ feed_interval_min: Math.round(n * 60) }); }} />
-        <Seg<'same' | 'night'> options={[{ value: 'same', label: 'Same all day' }, { value: 'night', label: 'Different at night' }]} value={night.enabled ? 'night' : 'same'} onChange={(v) => void saveSettings({ night_feeds: { ...night, enabled: v === 'night' } })} />
-        {night.enabled ? (
+        <Seg<'same' | 'night' | 'schedule'>
+          options={[{ value: 'same', label: 'Same all day' }, { value: 'night', label: 'Day & night' }, { value: 'schedule', label: 'Day schedule' }]}
+          value={feedMode}
+          onChange={(v) => void saveSettings({
+            night_feeds: { ...night, enabled: v === 'night' },
+            feed_schedule: { ...sched, enabled: v === 'schedule' },
+          })}
+        />
+        {feedMode !== 'schedule' && (
+          <MedInterval key={`feed-${settings.feed_interval_min}`} label="Hours between feeds" minutes={settings.feed_interval_min} step="0.25" onSave={(h) => { const n = parseFloat(h); if (h && !isNaN(n) && n > 0) void saveSettings({ feed_interval_min: Math.round(n * 60) }); }} />
+        )}
+        {feedMode === 'night' && (
           <>
-            <MedInterval key={`night-${night.interval_min ?? ''}`} label="Hours between feeds at night" minutes={night.interval_min} onSave={(h) => { const n = parseFloat(h); void saveSettings({ night_feeds: { ...night, interval_min: !h || isNaN(n) || n <= 0 ? undefined : Math.round(n * 60) } }); }} />
+            <MedInterval key={`night-${night.interval_min ?? ''}`} label="Hours between feeds at night" minutes={night.interval_min} step="0.25" onSave={(h) => { const n = parseFloat(h); void saveSettings({ night_feeds: { ...night, interval_min: !h || isNaN(n) || n <= 0 ? undefined : Math.round(n * 60) } }); }} />
             <div className="night-times">
               <TextSetting key={`ns-${night.start}`} label="Night starts" type="time" value={night.start} onSave={(v) => v && void saveSettings({ night_feeds: { ...night, start: v } })} />
               <TextSetting key={`ne-${night.end}`} label="Night ends" type="time" value={night.end} onSave={(v) => v && void saveSettings({ night_feeds: { ...night, end: v } })} />
             </div>
             <div className="muted small">The interval follows when the last feed <b>started</b>: a feed at {fmtClock(night.start, -30)} counts down the day hours, one at {fmtClock(night.start, 0)} the night hours.{!night.interval_min && ' Enter night hours to turn it on.'}</div>
           </>
-        ) : (
-          <div className="muted small">Today counts down from the last feed. Switch to "Different at night" if nights run on a longer stretch.</div>
+        )}
+        {feedMode === 'schedule' && (
+          <>
+            <Field label="Feeds per day">
+              <Seg<string> options={[{ value: '3', label: '3' }, { value: '4', label: '4' }, { value: '5', label: '5' }, { value: '6', label: '6' }]} value={String(sched.feeds_per_day)} onChange={(v) => void saveSettings({ feed_schedule: { ...sched, feeds_per_day: Number(v) } })} />
+            </Field>
+            <TextSetting key={`sf-${sched.last_feed_at}`} label="Target last feed" type="time" value={sched.last_feed_at} onSave={(v) => v && void saveSettings({ feed_schedule: { ...sched, last_feed_at: v } })} />
+            <MedInterval key={`smin-${sched.min_gap_min ?? ''}`} label="Minimum gap (hours) — blank = pure pacing" minutes={sched.min_gap_min} step="0.25" onSave={(h) => { const n = parseFloat(h); void saveSettings({ feed_schedule: { ...sched, min_gap_min: !h || isNaN(n) || n <= 0 ? undefined : Math.round(n * 60) } }); }} />
+            <div className="muted small">Resets after morning wake and paces remaining feeds toward {fmtClock(sched.last_feed_at, 0)}. Goes quiet once all {sched.feeds_per_day} feeds are logged.</div>
+          </>
+        )}
+        {feedMode === 'same' && (
+          <div className="muted small">Today counts down from the last feed. Switch to "Day &amp; night" for a longer night stretch, or "Day schedule" to pace daytime feeds toward bedtime.</div>
         )}
       </div>
 
@@ -240,6 +276,28 @@ export function Settings() {
               <TextSetting key={`se-${sleepWin.end}`} label="until" type="time" value={sleepWin.end} onSave={(v) => v && void saveSettings({ night_sleep: { ...sleepWin, end: v } })} />
             </div>
             <div className="muted small">A sleep that starts in this window is logged as night sleep, anything else as a nap, and you can flip it when you log. Bedtime is the first night sleep of each evening.</div>
+            <Field label="Wake windows (nap targets)">
+              <Seg<'off' | 'on'> options={[{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }]} value={ww.enabled ? 'on' : 'off'} onChange={(v) => void saveSettings({ wake_windows: { ...ww, enabled: v === 'on' } })} />
+            </Field>
+            {ww.enabled && (
+              <>
+                <Field label="Naps per day">
+                  <Seg<string> options={[{ value: '2', label: '2' }, { value: '3', label: '3' }, { value: '4', label: '4' }, { value: '5', label: '5' }]} value={String(ww.naps_per_day)} onChange={(v) => resizeWakeWindows(Number(v))} />
+                </Field>
+                <div className="med-grid">
+                  {Array.from({ length: ww.naps_per_day + 1 }, (_, i) => (
+                    <MedInterval
+                      key={`ww-${ww.naps_per_day}-${i}-${ww.minutes[i] ?? ''}`}
+                      label={i < ww.naps_per_day ? `Before Nap ${i + 1}` : 'Before bedtime'}
+                      minutes={ww.minutes[i] ?? undefined}
+                      step="0.25"
+                      onSave={(h) => setWakeWindow(i, h)}
+                    />
+                  ))}
+                </div>
+                <div className="muted small">Hours awake before each nap and bedtime. Leave a row blank to reuse the one above; split naps under 20 min apart count as one.</div>
+              </>
+            )}
             <Field label="Marked Awake card when she wakes">
               <Seg<'on' | 'off'> options={[{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }]} value={settings.marked_awake === true ? 'on' : 'off'} onChange={(v) => void saveSettings({ marked_awake: v === 'on' })} />
             </Field>

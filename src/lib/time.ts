@@ -66,6 +66,26 @@ export function toDatetimeLocal(ms: number): string { const p = localParts(ms); 
 export const dayStartMs = (day: string) => parseNYLocal(day);
 export function addDays(day: string, n: number): string { return dayOf(dayStartMs(day) + n * 86_400_000 + 12 * 3_600_000); }
 
+/** Parse "HH:MM" into minutes after midnight (0..1439). */
+export function hhmmToMin(hhmm: string): number {
+  const [h, m] = hhmm.split(':').map(Number);
+  return (((h || 0) % 24) + 24) % 24 * 60 + (m || 0);
+}
+
+/** True when the instant falls inside the night window (household-local clock; the window may wrap midnight). */
+export function isNightAt(ms: number, night: { start: string; end: string }): boolean {
+  const { hh, mm } = localParts(ms);
+  const t = hh * 60 + mm, s = hhmmToMin(night.start), e = hhmmToMin(night.end);
+  return s === e ? false : s < e ? t >= s && t < e : t >= s || t < e;
+}
+
+/** Instant of household wall-clock `HH:MM` on `day` (YYYY-MM-DD). Handles DST transitions. */
+export function clockOnDay(day: string, hhmm: string): number {
+  const [y, m, d] = day.split('-').map(Number);
+  const min = hhmmToMin(hhmm);
+  return fromLocal(y, m, d, Math.floor(min / 60), min % 60);
+}
+
 export const fmtTime = (ms: number) => F().time.format(new Date(ms));
 export const fmtDay = (day: string) => F().day.format(new Date(dayStartMs(day) + 12 * 3_600_000));
 export const fmtShortDay = (day: string) => F().shortDay.format(new Date(dayStartMs(day) + 12 * 3_600_000));

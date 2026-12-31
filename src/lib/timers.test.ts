@@ -134,3 +134,113 @@ describe('night feed schedule', () => {
     expect(f.dueAt - t).toBe(4 * H);
   });
 });
+
+describe('day schedule feed timer', () => {
+  setTimezone('America/New_York');
+  const at = (d: number, hh: number, mm = 0) => fromNYLocal(2026, 12, d, hh, mm);
+  const sleep = (start: number, end: number | null, night: boolean): Entry =>
+    ({ id: `s-${start}`, type: 'sleep', at: start, end_at: end, night, day: 'x', created_at: start, updated_at: start, logged_by: 'mom' });
+  const sched = { enabled: true, feeds_per_day: 5, last_feed_at: '18:50' };
+  const nightSleep = { start: '19:00', end: '07:00' };
+
+  it('shows Feed 1 due at morning wake and paces remaining feeds toward target last feed', () => {
+    const entries: Entry[] = [feed(at(20, 18, 50)), sleep(at(20, 19, 30), at(21, 7, 15), true)];
+    const wake = nextFeedDue(entries, 180, at(21, 7, 20), undefined, { schedule: sched, nightSleep })!;
+    expect(wake.status).toBe('due');
+    expect(wake.schedule).toEqual({ done: 0, total: 5, nextNum: 1, phase: 'first', clamped: false, wakeAt: at(21, 7, 15) });
+
+    // Feed 1 at 7:15 AM -> 11h35m / 4 = 2h54m -> 10:09 AM
+    const after1 = nextFeedDue([...entries, feed(at(21, 7, 15))], 180, at(21, 8, 0), undefined, { schedule: sched, nightSleep })!;
+    expect(after1.status).toBe('ok');
+    expect(after1.dueAt).toBe(at(21, 10, 9));
+    expect(after1.schedule).toMatchObject({ done: 1, total: 5, nextNum: 2, phase: 'pacing', clamped: false });
+
+    // Late Feed 2 at 10:35 AM -> remaining 8h15m / 3 = 2h45m -> 1:20 PM
+    const after2 = nextFeedDue([...entries, feed(at(21, 7, 15)), feed(at(21, 10, 35))], 180, at(21, 11, 0), undefined, { schedule: sched, nightSleep })!;
+    expect(after2.dueAt).toBe(at(21, 13, 20));
+    expect(after2.schedule).toMatchObject({ done: 2, total: 5, nextNum: 3, phase: 'pacing', clamped: false });
+  });
+
+  it('goes calm once all daytime feeds are logged and stays overnight before the morning floor', () => {
+    const entries: Entry[] = [
+      sleep(at(20, 19, 30), at(21, 7, 15), true),
+      feed(at(21, 7, 15)), feed(at(21, 10, 15)), feed(at(21, 13, 15)), feed(at(21, 16, 5)), feed(at(21, 18, 50)),
+    ];
+    const done = nextFeedDue(entries, 180, at(21, 19, 10), undefined, { schedule: sched, nightSleep })!;
+    expect(done.status).toBe('done');
+    expect(done.schedule?.phase).toBe('done');
+    expect(done.schedule?.done).toBe(5);
+
+    // Evening false start at 8:15 PM must NOT reset the day's feed count
+    const falseStart = nextFeedDue([...entries, sleep(at(21, 19, 30), at(21, 20, 15), true)], 180, at(21, 20, 20), undefined, { schedule: sched, nightSleep })!;
+    expect(falseStart.status).toBe('done');
+    expect(falseStart.schedule?.done).toBe(5);
+
+    // 2:00 AM next morning (before 5:00 AM floor) stays overnight
+    const overnight = nextFeedDue(entries, 180, at(22, 2, 0), undefined, { schedule: sched, nightSleep })!;
+    expect(overnight.status).toBe('overnight');
+    expect(overnight.schedule?.phase).toBe('overnight');
+  });
+
+  it('ignores 4 AM overnight wake & feed (Dec 4 edge case) when counting Feed 1', () => {
+    const entries: Entry[] = [
+      feed(at(3, 18, 50)),
+      sleep(at(3, 19, 30), at(4, 4, 3), true),
+      feed(at(4, 4, 5)),
+    ];
+    // At 4:10 AM (before 5:00 AM morning floor): still overnight, NOT Feed 1 of 5
+    const early = nextFeedDue(entries, 180, at(4, 4, 10), undefined, { schedule: sched, nightSleep })!;
+    expect(early.status).toBe('overnight');
+    expect(early.schedule?.done).toBe(0);
+
+    // Back to sleep 4:30-7:41 AM; at 7:45 AM Feed 1 is due (4:05 AM feed excluded)
+    const morning = nextFeedDue([...entries, sleep(at(4, 4, 30), at(4, 7, 41), true)], 180, at(4, 7, 45), undefined, { schedule: sched, nightSleep })!;
+    expect(morning.status).toBe('due');
+    expect(morning.schedule).toMatchObject({ done: 0, nextNum: 1, phase: 'first', wakeAt: at(4, 7, 41) });
+  });
+
+  it('respects optional min_gap_min when a late feed would compress the final gap', () => {
+    const entries: Entry[] = [
+      sleep(at(20, 19, 30), at(21, 7, 15), true),
+      feed(at(21, 7, 15)), feed(at(21, 10, 45)), feed(at(21, 14, 0)), feed(at(21, 17, 15)),
+    ];
+    // Pure pacing: Feed 5 at 6:50 PM (1h35m after 5:15 PM)
+    const pure = nextFeedDue(entries, 180, at(21, 17, 20), undefined, { schedule: sched, nightSleep })!;
+    expect(pure.dueAt).toBe(at(21, 18, 50));
+    expect(pure.schedule?.clamped).toBe(false);
+
+    // With 2.5h min gap: Feed 5 shifts to 7:45 PM and marks clamped
+    const guarded = nextFeedDue(entries, 180, at(21, 17, 20), undefined, { schedule: { ...sched, min_gap_min: 150 }, nightSleep })!;
+    expect(guarded.dueAt).toBe(at(21, 19, 45));
+    expect(guarded.schedule?.clamped).toBe(true);
+  });
+
+  it('falls back to night_sleep.end when sleep tracking is disabled', () => {
+    const entries: Entry[] = [feed(at(20, 18, 50))];
+    // 6:30 AM with no morning feed yet: still overnight
+    expect(nextFeedDue(entries, 180, at(21, 6, 30), undefined, { schedule: sched, nightSleep, sleepEnabled: false })!.status).toBe('overnight');
+    // 7:05 AM: Feed 1 due via fallback
+    const m = nextFeedDue(entries, 180, at(21, 7, 5), undefined, { schedule: sched, nightSleep, sleepEnabled: false })!;
+    expect(m.status).toBe('due');
+    expect(m.schedule?.phase).toBe('first');
+    expect(m.schedule?.wakeAt).toBeNull();
+  });
+
+  it('suppresses red morning-wake overdue in existing interval modes too', () => {
+    const entries: Entry[] = [feed(at(20, 18, 50)), sleep(at(20, 19, 30), at(21, 7, 15), true)];
+    // Would be 9h30m overdue under a 3h rolling timer, but becomes calm amber Feed due after waking
+    const wake = nextFeedDue(entries, 180, at(21, 7, 20), undefined, { nightSleep })!;
+    expect(wake.status).toBe('due');
+    expect(wake.morningWakeAt).toBe(at(21, 7, 15));
+
+    // Once Feed 1 is logged at 7:20 AM, overdue Feed 2 at 11:00 AM is red as usual
+    const late2 = nextFeedDue([...entries, feed(at(21, 7, 20))], 180, at(21, 11, 0), undefined, { nightSleep })!;
+    expect(late2.status).toBe('late');
+    expect(late2.morningWakeAt).toBeUndefined();
+
+    // 3:30 AM night wake (before 5:00 AM floor) is NOT suppressed
+    const nightWake = nextFeedDue([feed(at(20, 23, 0)), sleep(at(20, 23, 30), at(21, 3, 30), true)], 180, at(21, 3, 35), undefined, { nightSleep })!;
+    expect(nightWake.status).toBe('late');
+    expect(nightWake.morningWakeAt).toBeUndefined();
+  });
+});
