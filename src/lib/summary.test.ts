@@ -49,6 +49,20 @@ describe('summarize', () => {
     expect(d.feeds).toBe(1);
     expect(d.formula_ml).toBe(20);
   });
+  it('counts top-up feed volume without inflating feed or bottle count', () => {
+    const entries: Entry[] = [
+      mk({ type: 'feed', at: fromNYLocal(2027, 1, 1, 7, 42), kind: 'bottle_breastmilk', volume_ml: 245 }),
+      mk({ type: 'feed', at: fromNYLocal(2027, 1, 1, 10, 19), kind: 'bottle_breastmilk', volume_ml: 140 }),
+      mk({ type: 'feed', at: fromNYLocal(2027, 1, 1, 11, 40), kind: 'bottle_formula', volume_ml: 50, top_up: true }),
+      mk({ type: 'feed', at: fromNYLocal(2027, 1, 1, 13, 55), kind: 'bottle_breastmilk', volume_ml: 170 }),
+    ];
+    const [d] = summarize(entries);
+    expect(d.feeds).toBe(3);
+    expect(d.bottles).toBe(3);
+    expect(d.bottle_ml).toBe(605);
+    expect(d.breastmilk_bottle_ml).toBe(555);
+    expect(d.formula_ml).toBe(50);
+  });
   it('computes 7-day bottle average over logged days only', () => {
     const entries: Entry[] = [
       mk({ type: 'feed', at: fromNYLocal(2026, 9, 10, 10, 0), kind: 'bottle_formula', volume_ml: 600 }),

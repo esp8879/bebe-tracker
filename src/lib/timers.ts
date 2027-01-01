@@ -39,7 +39,7 @@ export interface FeedTimerOptions {
 
 export function lastFeedAt(entries: Entry[]): number | null {
   let last: number | null = null;
-  for (const e of entries) if (e.type === 'feed' && isActive(e) && (last === null || e.at > last)) last = e.at;
+  for (const e of entries) if (e.type === 'feed' && isActive(e) && !e.top_up && (last === null || e.at > last)) last = e.at;
   return last;
 }
 
@@ -78,7 +78,7 @@ export function nextFeedDue(
     if (wakeAt !== null && firstWakeAt !== null) {
       feedCountStart = Math.max(mw.floorMs, firstWakeAt - WAKE_FEED_GRACE_MS);
     } else if (now >= mw.floorMs) {
-      const hasMorningFeed = entries.some((e) => e.type === 'feed' && isActive(e) && e.at >= mw.floorMs && e.at <= now + 60_000);
+      const hasMorningFeed = entries.some((e) => e.type === 'feed' && isActive(e) && !e.top_up && e.at >= mw.floorMs && e.at <= now + 60_000);
       if (now >= mw.fallbackMs || hasMorningFeed) {
         feedCountStart = mw.floorMs;
       }
@@ -97,7 +97,7 @@ export function nextFeedDue(
     }
 
     const dayFeeds = entries
-      .filter((e) => e.type === 'feed' && isActive(e) && e.at >= feedCountStart && e.at <= now + 60_000)
+      .filter((e) => e.type === 'feed' && isActive(e) && !e.top_up && e.at >= feedCountStart && e.at <= now + 60_000)
       .sort((a, b) => a.at - b.at);
     const done = dayFeeds.length;
 

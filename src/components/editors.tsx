@@ -56,13 +56,15 @@ export function FeedEditor({ entry, preset }: { entry?: Feed; preset?: { kind?: 
   const [duration, setDuration] = useState<number | undefined>(entry?.duration_min);
   const [volume, setVolume] = useState<number | undefined>(entry ? entry.volume_ml : 100);
   const [latch, setLatch] = useState<Latch | undefined>(entry?.latch_quality);
+  const [topUp, setTopUp] = useState(!!entry?.top_up);
   const breast = kind === 'breast';
   const canSave = breast ? true : volume != null && volume > 0;
   const save = () => {
     try { localStorage.setItem(LAST_KIND, kind); } catch { /* ignore */ }
+    const topUpField = b.editing ? { top_up: topUp } : topUp ? { top_up: true } : {};
     b.save(breast
-      ? { type: 'feed', kind, side, duration_min: duration, latch_quality: latch, volume_ml: undefined }
-      : { type: 'feed', kind, volume_ml: volume, side: undefined, duration_min: undefined, latch_quality: undefined });
+      ? { type: 'feed', kind, side, duration_min: duration, latch_quality: latch, volume_ml: undefined, ...topUpField }
+      : { type: 'feed', kind, volume_ml: volume, side: undefined, duration_min: undefined, latch_quality: undefined, ...topUpField });
   };
   return (
     <Sheet title={b.editing ? 'Edit feed' : 'Feed'} onClose={b.close}>
@@ -77,6 +79,8 @@ export function FeedEditor({ entry, preset }: { entry?: Feed; preset?: { kind?: 
         <VolumePick label="Volume" value={volume} onChange={setVolume} presetsMl={[90, 100, 110, 120, 130]} />
       )}
       <TimeField value={b.at} onChange={b.setAt} label="Started at" />
+      <Seg<'full' | 'top_up'> options={[{ value: 'full', label: 'Full feed' }, { value: 'top_up', label: 'Top-up' }]} value={topUp ? 'top_up' : 'full'} onChange={(v) => setTopUp(v === 'top_up')} />
+      {topUp && <div className="muted small">Counts toward daily volume, not feed count or timer.</div>}
       <NotesField value={b.notes} onChange={b.setNotes} />
       <Actions onSave={save} onDelete={b.editing ? b.del : undefined} disabled={!canSave} />
     </Sheet>

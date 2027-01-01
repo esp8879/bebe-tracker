@@ -8,12 +8,13 @@ export function describeEntry(e: Entry): { head: string; sub?: string } {
     case 'feed': {
       if (e.kind === 'breast') {
         const sub = [
+          e.top_up ? 'top-up' : '',
           e.side ? (e.side === 'both' ? 'both sides' : e.side) : '',
           e.latch_quality ? `latch ${e.latch_quality}` : '',
         ].filter(Boolean).join(' · ') || undefined;
         return { head: `Breast${e.duration_min != null ? ` · ${e.duration_min} min` : ''}`, sub };
       }
-      return { head: `${feedKindLabel(e.kind)} · ${fmtMl(e.volume_ml)}` };
+      return { head: `${feedKindLabel(e.kind)} · ${fmtMl(e.volume_ml)}`, ...(e.top_up ? { sub: 'top-up' } : {}) };
     }
     case 'diaper': {
       const head = e.wet && e.dirty ? 'Wet + dirty' : e.wet ? 'Wet' : e.dirty ? 'Dirty' : 'Diaper';

@@ -40,10 +40,10 @@ export function summarize(entries: Entry[]): DaySummary[] {
     s.entries.push(e);
     switch (e.type) {
       case 'feed':
-        s.feeds++;
-        if (e.kind === 'breast') { s.breast++; s.breast_min += e.duration_min ?? 0; }
+        if (!e.top_up) s.feeds++;
+        if (e.kind === 'breast') { if (!e.top_up) s.breast++; s.breast_min += e.duration_min ?? 0; }
         else {
-          s.bottles++;
+          if (!e.top_up) s.bottles++;
           const v = e.volume_ml ?? 0;
           s.bottle_ml += v;
           if (e.kind === 'bottle_breastmilk') s.breastmilk_bottle_ml += v;

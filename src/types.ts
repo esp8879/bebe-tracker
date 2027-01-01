@@ -27,6 +27,8 @@ export interface Feed extends Base {
   duration_min?: number;
   volume_ml?: number;
   latch_quality?: Latch;
+  /** Small top-up / snack feed: counts toward daily volume, not feed count or feed timer. */
+  top_up?: boolean;
 }
 export interface Diaper extends Base {
   type: 'diaper';

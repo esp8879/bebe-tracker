@@ -244,4 +244,30 @@ describe('day schedule feed timer', () => {
     expect(nightWake.status).toBe('late');
     expect(nightWake.morningWakeAt).toBeUndefined();
   });
+
+  it('excludes top-up feeds from Day schedule count/pacing and from rolling interval resets', () => {
+    const topUp = (t: number): Entry => ({ ...feed(t), top_up: true } as Entry);
+    // Exact Jan 1 scenario: woke 7:33 AM, feeds at 7:42 AM, 10:19 AM, 11:40 AM (50 mL top-up), 1:55 PM
+    const entries: Entry[] = [
+      sleep(at(20, 19, 37), at(21, 7, 33), true),
+      feed(at(21, 7, 42)),
+      feed(at(21, 10, 19)),
+      topUp(at(21, 11, 40)),
+      feed(at(21, 13, 55)),
+    ];
+    // At 3:33 PM: 3 of 5 full feeds done -> 2 left until 6:50 PM -> 4:25 PM (NOT 6:50 PM)
+    const paced = nextFeedDue(entries, 180, at(21, 15, 33), undefined, { schedule: { ...sched, min_gap_min: 135 }, nightSleep })!;
+    expect(paced.schedule).toMatchObject({ done: 3, total: 5, nextNum: 4, phase: 'pacing', clamped: false });
+    expect(paced.dueAt).toBe(at(21, 16, 25));
+
+    // Right after the top-up (12:00 PM, before the 1:55 PM feed): still 2 of 5, pacing from 10:19 AM
+    const mid = nextFeedDue(entries.slice(0, 4), 180, at(21, 12, 0), undefined, { schedule: { ...sched, min_gap_min: 135 }, nightSleep })!;
+    expect(mid.lastAt).toBe(at(21, 10, 19));
+    expect(mid.schedule).toMatchObject({ done: 2, total: 5, nextNum: 3 });
+
+    // Rolling interval mode: top-up at 10:45 AM does NOT reset the 3h timer from 10:00 AM
+    const rolling = nextFeedDue([feed(at(21, 10, 0)), topUp(at(21, 10, 45))], 180, at(21, 11, 0))!;
+    expect(rolling.lastAt).toBe(at(21, 10, 0));
+    expect(rolling.dueAt).toBe(at(21, 13, 0));
+  });
 });
